@@ -7,9 +7,14 @@ allprojects {
     }
 }
 
-// 全局依赖解析策略
+// 全局依赖解析策略与插件 compileSdk 对齐（避免 file_picker 等旧插件仍编译为 API 34 导致 AAR metadata 校验失败）
 subprojects {
     afterEvaluate {
+        extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)?.let { androidExt ->
+            if ((androidExt.compileSdk ?: 0) < 36) {
+                androidExt.compileSdk = 36
+            }
+        }
         configurations.all {
             resolutionStrategy {
                 force("org.checkerframework:checker-qual:3.42.0")

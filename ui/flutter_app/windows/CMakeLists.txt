@@ -53,6 +53,10 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# Work around upstream jni 1.1.2 Windows CMakeLists bug (${TARGET_NAME} undefined
+# when JDK/JNI is preinstalled on CI runners); jni is only used by Android plugins.
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)

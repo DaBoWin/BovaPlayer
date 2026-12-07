@@ -11,7 +11,9 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <thread>
+#include <variant>
 #include <vector>
 
 #pragma comment(lib, "bcrypt.lib")
@@ -482,6 +484,9 @@ struct HttpResponsePayload {
 #endif
 #ifndef WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS
 #define WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS 2
+#endif
+#ifndef WINHTTP_OPTION_SECURE_PROTOCOLS
+#define WINHTTP_OPTION_SECURE_PROTOCOLS 84
 #endif
 #ifndef WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2
 #define WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 0x00000800

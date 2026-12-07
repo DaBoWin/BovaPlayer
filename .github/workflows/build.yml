@@ -109,14 +109,26 @@ jobs:
           if ($null -eq $fvp) { throw 'fvp is missing from package_config.json' }
           $fvpPath = [System.Uri]::new([System.Uri]::new($configPath), $fvp.rootUri).LocalPath
           $mdkPath = Join-Path $fvpPath 'windows'
-          $mdkArchive = Join-Path $env:RUNNER_TEMP 'mdk-sdk-windows-x64.7z'
-          Invoke-WebRequest -Uri 'https://sourceforge.net/projects/mdk-sdk/files/nightly/mdk-sdk-windows-x64.7z' -OutFile $mdkArchive
-          & 7z x $mdkArchive "-o$mdkPath" -y
-          if ($LASTEXITCODE -ne 0) { throw 'MDK SDK extraction failed' }
-          if (!(Test-Path (Join-Path $mdkPath 'mdk-sdk/lib/cmake/FindMDK.cmake'))) {
+          $mdkBaseUrl = 'https://github.com/wang-bin/mdk-sdk/releases/download/v0.36.0'
+          $env:FVP_DEPS_URL = $mdkBaseUrl
+          $findMdkPath = Join-Path $mdkPath 'mdk-sdk/lib/cmake/FindMDK.cmake'
+          if (!(Test-Path $findMdkPath)) {
+            $mdkArchive = Join-Path $env:RUNNER_TEMP 'mdk-sdk-windows-x64.7z'
+            & curl.exe -fSL --retry 3 --retry-delay 2 "$mdkBaseUrl/mdk-sdk-windows-x64.7z" -o $mdkArchive
+            if ($LASTEXITCODE -ne 0) { throw 'MDK SDK download failed' }
+            $magic = [System.IO.File]::ReadAllBytes($mdkArchive)[0..5]
+            $expected = [byte[]]@(0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C)
+            if (($magic -join ',') -ne ($expected -join ',')) {
+              throw 'Downloaded MDK SDK archive is not a valid 7z file'
+            }
+            & 7z x $mdkArchive "-o$mdkPath" -y
+            if ($LASTEXITCODE -ne 0) { throw 'MDK SDK extraction failed' }
+          }
+          if (!(Test-Path $findMdkPath)) {
             throw 'MDK SDK is incomplete after extraction'
           }
           flutter build windows --release --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 整理发布产物
         shell: pwsh
@@ -297,10 +309,12 @@ jobs:
       - name: 构建 APK
         run: |
           cd ui/flutter_app
-          # 构建包含所有架构的通用 APK
-          flutter build apk --release --no-pub --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
+          # 使用 GitHub Release 镜像替代 SourceForge nightly，避免 CI 下载抖动
+          export FVP_DEPS_URL="https://github.com/wang-bin/mdk-sdk/releases/download/v0.36.0"
+          # 构建包含所有架构的通用 APK（不可加 --no-pub，否则 Flutter 不会按 release 模式重写 GeneratedPluginRegistrant，导致残留 dev_dependency 的 IntegrationTestPlugin）
+          flutter build apk --release --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
           cd android
-          ./gradlew :app:testReleaseUnitTest
+          ./gradlew :app:testDebugUnitTest
           cd ..
           cp build/app/outputs/flutter-apk/app-release.apk ../../BovaPlayer-Android.apk
 
