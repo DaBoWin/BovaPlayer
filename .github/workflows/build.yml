@@ -20,6 +20,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FLUTTER_VERSION: '3.50.0'
+
 concurrency:
   group: build-${{ github.ref }}-${{ inputs.platforms || 'all' }}
   cancel-in-progress: false
@@ -77,7 +80,8 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'beta'
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: 创建 .env 文件
@@ -94,9 +98,24 @@ jobs:
           "@ | Out-File -FilePath .env -Encoding utf8
 
       - name: Build Windows (Flutter)
+        shell: pwsh
         run: |
           cd ui/flutter_app
           flutter pub get
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $configPath = (Resolve-Path '.dart_tool/package_config.json').Path
+          $packageConfig = Get-Content $configPath -Raw | ConvertFrom-Json
+          $fvp = $packageConfig.packages | Where-Object { $_.name -eq 'fvp' }
+          if ($null -eq $fvp) { throw 'fvp is missing from package_config.json' }
+          $fvpPath = [System.Uri]::new([System.Uri]::new($configPath), $fvp.rootUri).LocalPath
+          $mdkPath = Join-Path $fvpPath 'windows'
+          $mdkArchive = Join-Path $env:RUNNER_TEMP 'mdk-sdk-windows-x64.7z'
+          Invoke-WebRequest -Uri 'https://sourceforge.net/projects/mdk-sdk/files/nightly/mdk-sdk-windows-x64.7z' -OutFile $mdkArchive
+          & 7z x $mdkArchive "-o$mdkPath" -y
+          if ($LASTEXITCODE -ne 0) { throw 'MDK SDK extraction failed' }
+          if (!(Test-Path (Join-Path $mdkPath 'mdk-sdk/lib/cmake/FindMDK.cmake'))) {
+            throw 'MDK SDK is incomplete after extraction'
+          }
           flutter build windows --release --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
 
       - name: 整理发布产物
@@ -128,7 +147,8 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'beta'
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Setup Rust
@@ -227,7 +247,8 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'beta'
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: 缓存 Gradle 依赖

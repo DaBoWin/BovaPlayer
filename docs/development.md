@@ -91,6 +91,8 @@ Published tags stay immutable. Use a new version for subsequent fixes instead of
 
 The tag supplies the application version; the Actions run number supplies the build number. Android reads both from Flutter instead of hardcoding its version. macOS rebuilds the universal Rust FFI library and runs Rust and playback regression tests; Android also runs the MPV Kotlin unit tests. A failed or canceled selected build prevents Release publication. Platform jobs skipped by a platform suffix are expected.
 
+CI pins Flutter 3.50.0 stable. Android uses Gradle 9.3.1, AGP 9.1.1 and Kotlin 2.4.10 to meet that SDK's supported minimums. Windows extracts the MDK SDK into fvp's real package directory before CMake runs, avoiding archive extraction through Flutter's plugin symlink.
+
 Examples:
 
 ```bash
