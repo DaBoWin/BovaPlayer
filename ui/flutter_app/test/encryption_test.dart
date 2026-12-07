@@ -46,16 +46,18 @@ void main() {
         userId,
       );
 
-      // 用密码2解密应该失败或得到错误结果
-      expect(() {
-        final decrypted = EncryptionService.decryptWithMasterPassword(
+      // This fixed legacy vector produces invalid UTF-8 with the wrong key.
+      // A decoding failure is the expected rejection, not returnsNormally.
+      // The legacy XOR format is unauthenticated; this is not a cryptographic audit.
+      expect(
+        () => EncryptionService.decryptWithMasterPassword(
           encrypted,
           masterPassword2,
           userId,
-        );
-        // 如果没有抛出异常，解密结果应该不等于原文
-        expect(decrypted, isNot(equals(plaintext)));
-      }, returnsNormally);
+        ),
+        throwsA(isA<Exception>().having(
+          (error) => error.toString(), 'message', contains('解密失败'))),
+      );
     });
 
     test('不同的用户ID应该无法解密', () {
@@ -71,16 +73,16 @@ void main() {
         userId1,
       );
 
-      // 用userId2解密应该失败或得到错误结果
-      expect(() {
-        final decrypted = EncryptionService.decryptWithMasterPassword(
+      // The wrong user-id salt makes this fixed vector undecodable as UTF-8.
+      expect(
+        () => EncryptionService.decryptWithMasterPassword(
           encrypted,
           masterPassword,
           userId2,
-        );
-        // 如果没有抛出异常，解密结果应该不等于原文
-        expect(decrypted, isNot(equals(plaintext)));
-      }, returnsNormally);
+        ),
+        throwsA(isA<Exception>().having(
+          (error) => error.toString(), 'message', contains('解密失败'))),
+      );
     });
 
     test('空字符串加密解密', () {
@@ -195,7 +197,44 @@ void main() {
       print('从云端下载（解密）: $decrypted');
 
       expect(decrypted, equals(serverPassword));
-      print('✅ 测试通过！');
+      print('测试通过！');
+    });
+
+    test('随机 Nonce 确保相同明文每次产生不同密文且篡改密文会被拒绝', () {
+      const plaintext = 'sameServerPassword';
+      const masterPassword = 'userPassword456';
+      const userId = 'user-id-789';
+
+      final c1 = EncryptionService.encryptWithMasterPassword(
+        plaintext,
+        masterPassword,
+        userId,
+      );
+      final c2 = EncryptionService.encryptWithMasterPassword(
+        plaintext,
+        masterPassword,
+        userId,
+      );
+
+      expect(c1, startsWith('v2\$'));
+      expect(c2, startsWith('v2\$'));
+      expect(c1, isNot(equals(c2)));
+
+      // 篡改密文末尾字符必须触发 HMAC 完整性校验失败
+      final tampered =
+          '${c1.substring(0, c1.length - 2)}${c1.endsWith('A=') ? 'B=' : 'A='}';
+      expect(
+        () => EncryptionService.decryptWithMasterPassword(
+          tampered,
+          masterPassword,
+          userId,
+        ),
+        throwsA(isA<Exception>().having(
+          (e) => e.toString(),
+          'message',
+          contains('解密失败'),
+        )),
+      );
     });
   });
 }

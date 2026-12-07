@@ -135,7 +135,7 @@ class _AccountPageState extends State<AccountPage>
             fontSize: DesignSystem.textLg,
             fontWeight: DesignSystem.weightSemibold,
             color: c.textPrimary,
-            letterSpacing: -0.3,
+            letterSpacing: 0,
           ),
         ),
       ),

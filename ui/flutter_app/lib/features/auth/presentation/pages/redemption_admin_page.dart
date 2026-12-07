@@ -6,8 +6,8 @@ import '../../../../core/theme/design_system.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../providers/auth_provider.dart';
 
-const Color _adminAccent = Color(0xFFE11D48);
-const Color _adminAccentSoft = Color(0xFFFCE7F3);
+const Color _adminAccent = DesignSystem.brandPrimary;
+const Color _adminAccentSoft = DesignSystem.brandPrimaryLight;
 const Color _adminCanvas = Color(0xFFF1F3F6);
 const Color _adminPanelBorder = Color(0xFFE7EAF0);
 
@@ -24,11 +24,11 @@ class _RedemptionAdminPageState extends State<RedemptionAdminPage> {
   String _filter = 'all';
 
   Map<String, String> _buildFilters(S l10n) => {
-    'all': l10n.redemptionFilterAll,
-    'unused': l10n.redemptionFilterUnused,
-    'used': l10n.redemptionFilterUsed,
-    'expired': l10n.redemptionFilterExpired,
-  };
+        'all': l10n.redemptionFilterAll,
+        'unused': l10n.redemptionFilterUnused,
+        'used': l10n.redemptionFilterUsed,
+        'expired': l10n.redemptionFilterExpired,
+      };
 
   @override
   void initState() {
@@ -95,7 +95,7 @@ class _RedemptionAdminPageState extends State<RedemptionAdminPage> {
             fontSize: DesignSystem.textLg,
             fontWeight: DesignSystem.weightSemibold,
             color: DesignSystem.neutral900,
-            letterSpacing: -0.3,
+            letterSpacing: 0,
           ),
         ),
         actions: [
@@ -205,7 +205,7 @@ class _RedemptionAdminPageState extends State<RedemptionAdminPage> {
                   fontSize: 30,
                   fontWeight: DesignSystem.weightBold,
                   color: DesignSystem.neutral900,
-                  letterSpacing: -0.8,
+                  letterSpacing: 0,
                   height: 1.0,
                 ),
               ),
@@ -380,7 +380,9 @@ class _RedemptionAdminPageState extends State<RedemptionAdminPage> {
                 icon: codeType == 'lifetime'
                     ? Icons.auto_awesome_outlined
                     : Icons.workspace_premium_outlined,
-                label: codeType == 'lifetime' ? l10n.redemptionTypeLifetime : l10n.redemptionTypePro,
+                label: codeType == 'lifetime'
+                    ? l10n.redemptionTypeLifetime
+                    : l10n.redemptionTypePro,
                 color: typeColor,
                 background: typeBg,
               ),
@@ -391,8 +393,10 @@ class _RedemptionAdminPageState extends State<RedemptionAdminPage> {
             spacing: DesignSystem.space4,
             runSpacing: DesignSystem.space3,
             children: [
-              _buildMeta(l10n.redemptionCreatedAt, _formatDate(code['created_at'])),
-              _buildMeta(l10n.redemptionExpiresAt, _formatDate(code['expires_at'])),
+              _buildMeta(
+                  l10n.redemptionCreatedAt, _formatDate(code['created_at'])),
+              _buildMeta(
+                  l10n.redemptionExpiresAt, _formatDate(code['expires_at'])),
               if (code['used_by'] != null)
                 _buildMeta(l10n.redemptionUsedBy, code['used_by'].toString()),
               if (code['used_at'] != null)
@@ -559,19 +563,26 @@ class _RedemptionAdminPageState extends State<RedemptionAdminPage> {
                     ],
                   ),
                   const SizedBox(height: DesignSystem.space4),
-                  _buildInputField(countController, l10n.redemptionGenerateCount, l10n.redemptionGenerateCountHint,
+                  _buildInputField(
+                      countController,
+                      l10n.redemptionGenerateCount,
+                      l10n.redemptionGenerateCountHint,
                       isNumber: true),
                   const SizedBox(height: DesignSystem.space3),
                   if (selectedType == 'pro') ...[
                     _buildInputField(
-                        durationController, l10n.redemptionProDuration, l10n.redemptionProDurationHint,
+                        durationController,
+                        l10n.redemptionProDuration,
+                        l10n.redemptionProDurationHint,
                         isNumber: true),
                     const SizedBox(height: DesignSystem.space3),
                   ],
-                  _buildInputField(expiresController, l10n.redemptionCodeExpiry, l10n.redemptionCodeExpiryHint,
+                  _buildInputField(expiresController, l10n.redemptionCodeExpiry,
+                      l10n.redemptionCodeExpiryHint,
                       isNumber: true),
                   const SizedBox(height: DesignSystem.space3),
-                  _buildInputField(noteController, l10n.redemptionNote, l10n.redemptionNoteHint),
+                  _buildInputField(noteController, l10n.redemptionNote,
+                      l10n.redemptionNoteHint),
                 ],
               ),
             ),

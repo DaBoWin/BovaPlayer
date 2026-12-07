@@ -1,8 +1,19 @@
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "assets/icon.png"
-  
+  image_path: "assets/icon_new.png"
+
   # Android 自适应图标
-  adaptive_icon_background: "#1F2937"  # 高级黑
-  adaptive_icon_foreground: "assets/icon.png"
+  adaptive_icon_background: "#1E1A17"  # 温暖石墨黑
+  adaptive_icon_foreground: "assets/icon_foreground.png"
+
+  # macOS 图标配置
+  macos:
+    generate: true
+    image_path: "assets/icon_macos.png"
+
+  # Windows 图标配置
+  windows:
+    generate: true
+    image_path: "assets/icon_new.png"
+    icon_size: 256

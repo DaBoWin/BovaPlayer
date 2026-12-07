@@ -47,11 +47,6 @@ class AuthService {
     );
   }
 
-  /// GitHub OAuth 登录
-  Future<User> loginWithGitHub() async {
-    return await _repository.loginWithGitHub();
-  }
-
   /// 登出
   Future<void> logout() async {
     await _repository.logout();

@@ -2,9 +2,10 @@
 //! Feature-gated with `ffmpeg` or `mpv`. Without it, returns a no-op stub.
 
 use crossbeam_channel::{bounded, Receiver, Sender};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
+pub mod text_decoding;
 #[cfg(feature = "mpv")]
 mod mpv_player;
 #[cfg(feature = "mpv")]
@@ -204,7 +205,7 @@ pub struct PlaybackConfig {
 
 // MPV播放器启动函数 (command-based API) — legacy, not actively used
 #[cfg(feature = "mpv")]
-pub fn start_mpv_playback(url: &str) -> anyhow::Result<(Sender<PlaybackCommand>, Receiver<PlaybackEvent>)> {
+pub fn start_mpv_playback(_url: &str) -> anyhow::Result<(Sender<PlaybackCommand>, Receiver<PlaybackEvent>)> {
     let (cmd_tx, _cmd_rx) = bounded::<PlaybackCommand>(32);
     let (_event_tx, event_rx) = bounded::<PlaybackEvent>(32);
     

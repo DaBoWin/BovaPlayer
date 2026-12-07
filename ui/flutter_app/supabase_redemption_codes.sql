@@ -662,11 +662,24 @@ AS $$
 DECLARE
     v_order RECORD;
     v_user RECORD;
+    v_plan RECORD;
     v_subscription_id UUID;
     v_now TIMESTAMPTZ := NOW();
     v_expires_at TIMESTAMPTZ;
     v_subscription_type VARCHAR(32);
+    v_duration_days INT;
+    v_max_servers INT;
+    v_max_devices INT;
+    v_storage_quota_mb INT;
+    v_account_type VARCHAR(20);
 BEGIN
+    IF auth.role() IS DISTINCT FROM 'service_role' THEN
+        RETURN jsonb_build_object(
+            'success', false,
+            'message', '无权限：仅服务端回调可完成支付落账'
+        );
+    END IF;
+
     SELECT *
     INTO v_order
     FROM public.payment_orders
@@ -728,22 +741,55 @@ BEGIN
         );
     END IF;
 
-    CASE v_order.plan_id
-        WHEN 'pro_monthly' THEN
-            v_subscription_type := 'pro_monthly';
-            v_expires_at := GREATEST(COALESCE(v_user.pro_expires_at, v_now), v_now) + INTERVAL '30 days';
-        WHEN 'pro_yearly' THEN
-            v_subscription_type := 'pro_yearly';
-            v_expires_at := GREATEST(COALESCE(v_user.pro_expires_at, v_now), v_now) + INTERVAL '365 days';
-        WHEN 'lifetime' THEN
-            v_subscription_type := 'lifetime';
-            v_expires_at := NULL;
-        ELSE
-            RETURN jsonb_build_object(
-                'success', false,
-                'message', '不支持的订阅方案'
-            );
-    END CASE;
+    SELECT *
+    INTO v_plan
+    FROM public.pricing_configs
+    WHERE plan_id = v_order.plan_id;
+
+    IF FOUND THEN
+        v_subscription_type := v_plan.subscription_type;
+        v_account_type := v_plan.account_type;
+        v_duration_days := v_plan.duration_days;
+        v_max_servers := v_plan.max_servers;
+        v_max_devices := v_plan.max_devices;
+        v_storage_quota_mb := v_plan.storage_quota_mb;
+    ELSE
+        CASE v_order.plan_id
+            WHEN 'pro_monthly' THEN
+                v_subscription_type := 'pro_monthly';
+                v_account_type := 'pro';
+                v_duration_days := 30;
+                v_max_servers := -1;
+                v_max_devices := 5;
+                v_storage_quota_mb := 1024;
+            WHEN 'pro_yearly' THEN
+                v_subscription_type := 'pro_yearly';
+                v_account_type := 'pro';
+                v_duration_days := 365;
+                v_max_servers := -1;
+                v_max_devices := 5;
+                v_storage_quota_mb := 1024;
+            WHEN 'lifetime' THEN
+                v_subscription_type := 'lifetime';
+                v_account_type := 'lifetime';
+                v_duration_days := NULL;
+                v_max_servers := -1;
+                v_max_devices := -1;
+                v_storage_quota_mb := 5120;
+            ELSE
+                RETURN jsonb_build_object(
+                    'success', false,
+                    'message', '不支持的订阅方案'
+                );
+        END CASE;
+    END IF;
+
+    IF v_account_type = 'lifetime' THEN
+        v_expires_at := NULL;
+    ELSE
+        v_expires_at := GREATEST(COALESCE(v_user.pro_expires_at, v_now), v_now)
+            + make_interval(days => COALESCE(v_duration_days, 30));
+    END IF;
 
     INSERT INTO public.subscriptions (
         user_id,
@@ -781,25 +827,14 @@ BEGIN
     )
     RETURNING id INTO v_subscription_id;
 
-    IF v_order.plan_id = 'lifetime' THEN
-        UPDATE public.users
-        SET account_type = 'lifetime',
-            pro_expires_at = NULL,
-            max_servers = -1,
-            max_devices = -1,
-            storage_quota_mb = 5120,
-            updated_at = v_now
-        WHERE id = v_order.user_id;
-    ELSE
-        UPDATE public.users
-        SET account_type = 'pro',
-            pro_expires_at = v_expires_at,
-            max_servers = -1,
-            max_devices = 5,
-            storage_quota_mb = 1024,
-            updated_at = v_now
-        WHERE id = v_order.user_id;
-    END IF;
+    UPDATE public.users
+    SET account_type = v_account_type,
+        pro_expires_at = v_expires_at,
+        max_servers = v_max_servers,
+        max_devices = v_max_devices,
+        storage_quota_mb = v_storage_quota_mb,
+        updated_at = v_now
+    WHERE id = v_order.user_id;
 
     UPDATE public.payment_orders
     SET status = 'paid',
@@ -820,11 +855,14 @@ BEGIN
         'message', '支付处理成功',
         'order_id', v_order.id,
         'subscription_id', v_subscription_id,
-        'account_type', CASE WHEN v_order.plan_id = 'lifetime' THEN 'lifetime' ELSE 'pro' END,
+        'account_type', v_account_type,
         'expires_at', v_expires_at
     );
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.complete_payment_order(TEXT, TEXT, NUMERIC, TEXT, JSONB) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.complete_payment_order(TEXT, TEXT, NUMERIC, TEXT, JSONB) TO service_role;
 
 -- ============================================
 -- 6. 批量生成兑换码 RPC

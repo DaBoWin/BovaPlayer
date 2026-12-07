@@ -288,7 +288,7 @@ class SZh extends S {
 
   @override
   String get discoverTmdbCredentialsHint =>
-      '在 `ui/flutter_app/.env` 中添加 `TMDB_READ_ACCESS_TOKEN` 或 `TMDB_API_KEY`，即可加载海报、热门推荐和精选背景。';
+      '在设置的「TMDB 凭证」中填入你自己的 Read Access Token 或 API Key，即可加载海报、热门推荐和精选背景。';
 
   @override
   String discoverSearchResultsFor(String query) {
@@ -314,7 +314,8 @@ class SZh extends S {
   String get discoverTmdbNotConfigured => 'TMDB 未配置';
 
   @override
-  String get discoverTmdbNotConfiguredHint => '请先添加 TMDB Token 才能使用搜索。';
+  String get discoverTmdbNotConfiguredHint =>
+      '请在设置的「TMDB 凭证」中添加 Read Access Token 或 API Key 后再搜索。';
 
   @override
   String get discoverStartSearching => '开始搜索';
@@ -407,6 +408,66 @@ class SZh extends S {
 
   @override
   String get embyBackToLibrary => '返回媒体库';
+
+  @override
+  String embyConnectConnecting(String server) {
+    return '正在连接 $server';
+  }
+
+  @override
+  String embyConnectFailedTitle(String server) {
+    return '无法连接 $server';
+  }
+
+  @override
+  String get embyConnectLoadingLibrary => '已连接，正在加载媒体库…';
+
+  @override
+  String get embyConnectWaitingHint => '正在等待服务器响应，请稍候。你可以随时返回媒体库。';
+
+  @override
+  String get embyConnectTimeout => '等待服务器响应超时。请检查网络、代理或 VPN，以及服务器状态后重试。';
+
+  @override
+  String get embyConnectNetwork => '无法连接服务器。请检查地址、网络及代理或 VPN 设置。';
+
+  @override
+  String get embyConnectTls => '无法建立安全连接。请检查服务器 HTTPS 证书和系统时间。';
+
+  @override
+  String get embyConnectInvalidUrl => '服务器地址无效，请填写完整的 HTTP 或 HTTPS 地址。';
+
+  @override
+  String get embyConnectInvalidCredentials => '服务器未接受用户名或密码。请返回媒体库编辑账号信息后重试。';
+
+  @override
+  String get embyConnectForbidden => '服务器拒绝访问（403）。请检查账号权限或服务器的访问限制。';
+
+  @override
+  String get embyConnectNotFound =>
+      '未找到 Emby/Jellyfin API（404）。请检查服务器地址是否包含正确的访问子路径。';
+
+  @override
+  String get embyConnectBadResponse =>
+      '服务器返回了无法识别的数据。请检查地址是否指向 Emby/Jellyfin 服务。';
+
+  @override
+  String embyConnectServerError(int code) {
+    return '服务器返回 HTTP $code。可能是服务或反向代理异常，请稍后重试；这不代表密码错误。';
+  }
+
+  @override
+  String embyConnectHttpError(int code) {
+    return '服务器返回 HTTP $code，请检查服务器配置后重试。';
+  }
+
+  @override
+  String get embyConnectUnexpected => '连接没有完成，请重试；如果仍然失败，请检查服务器地址和网络。';
+
+  @override
+  String embyConnectPartialContent(String reason) {
+    return '已连接，但部分内容加载失败：$reason';
+  }
 
   @override
   String get embyRefresh => '刷新';
@@ -709,6 +770,23 @@ class SZh extends S {
 
   @override
   String get mediaSourceLoginFailed => '登录失败，请检查服务器地址和凭据';
+
+  @override
+  String get mediaSourceTestConnection => '测试连接';
+
+  @override
+  String get mediaSourceTestingConnection => '正在测试连接…';
+
+  @override
+  String get mediaSourceTestConnectionSuccess => '连接成功，账号认证通过';
+
+  @override
+  String mediaSourceTestConnectionFailed(String reason) {
+    return '连接测试失败：$reason';
+  }
+
+  @override
+  String get mediaSourceSaveWithoutTesting => '保存不会强制连接服务器；可以先保存，稍后再测试连接。';
 
   @override
   String get mediaSourceAddSuccess => '添加成功';
@@ -1087,6 +1165,94 @@ class SZh extends S {
   String get settingsLanguage => '语言';
 
   @override
+  String get settingsTmdbTitle => 'TMDB 凭证';
+
+  @override
+  String get settingsTmdbIntro =>
+      '发现页的海报、热门推荐与精选背景来自 TMDB。凭证按登录账号分别保存在本机；留空使用默认配置。';
+
+  @override
+  String get settingsTmdbReadToken => 'TMDB Read Access Token（v4）';
+
+  @override
+  String get settingsTmdbReadTokenHint => 'eyJhbGciOi…';
+
+  @override
+  String get settingsTmdbApiKey => 'TMDB API Key（v3，可选）';
+
+  @override
+  String get settingsTmdbApiKeyHint => '两者填一个即可，Token 优先';
+
+  @override
+  String get settingsTmdbNoCredentials => '当前没有可用凭证，发现页会显示提示';
+
+  @override
+  String settingsTmdbPersonalCredential(String masked) {
+    return '正在使用你的个人凭证 $masked';
+  }
+
+  @override
+  String get settingsTmdbDefaultCredential => '正在使用应用默认凭证';
+
+  @override
+  String get settingsTmdbSaved => '已保存，发现页会立即使用新凭证';
+
+  @override
+  String get settingsTmdbClearedWithFallback => '已清除个人凭证，继续使用应用默认配置';
+
+  @override
+  String get settingsTmdbCleared => '已清除，当前没有可用凭证';
+
+  @override
+  String settingsTmdbSaveFailed(String error) {
+    return '保存失败：$error';
+  }
+
+  @override
+  String get settingsTmdbSaving => '保存中…';
+
+  @override
+  String get settingsTmdbTestButton => '测试凭证';
+
+  @override
+  String get settingsTmdbTesting => '正在测试…';
+
+  @override
+  String get settingsTmdbTestSuccess => '验证成功，凭证可用';
+
+  @override
+  String get settingsTmdbTestMissing => '请先填写 Token 或 API Key';
+
+  @override
+  String get settingsTmdbTestInvalid => '凭证无效或没有 TMDB API 权限';
+
+  @override
+  String get settingsTmdbTestUnavailable => 'TMDB 服务暂时不可用，请稍后再试';
+
+  @override
+  String get settingsTmdbTestNetworkError => '无法连接 TMDB，请检查网络';
+
+  @override
+  String settingsTmdbTestHttpError(String code) {
+    return 'TMDB 返回错误（HTTP $code）';
+  }
+
+  @override
+  String settingsTmdbTestUnknown(String reason) {
+    return '凭证测试失败：$reason';
+  }
+
+  @override
+  String get settingsTmdbSaveButton => '保存凭证';
+
+  @override
+  String get settingsTmdbClearButton => '清除';
+
+  @override
+  String get settingsTmdbSecurity =>
+      '凭证只保存在本机。TMDB 凭证是应用级公开密钥，会随请求发出；不要在这里填数据库或服务端密钥。';
+
+  @override
   String get settingsTheme => '主题';
 
   @override
@@ -1103,6 +1269,76 @@ class SZh extends S {
 
   @override
   String get settingsAppearance => '外观';
+
+  @override
+  String get settingsPlaybackAudio => '播放与音频';
+
+  @override
+  String get settingsPlaybackAudioTitle => '硬件解码、响度归一化与均衡器';
+
+  @override
+  String get settingsPlaybackAudioSubtitle => '配置 GPU 硬件解码、10 段 EQ 音频均衡器及声道输出';
+
+  @override
+  String get settingsThemeSweetiePro => '小蜜 Pro';
+
+  @override
+  String settingsProThemeLockedMessage(String theme) {
+    return '该主题仅限 Pro 或永久会员设置，升级后即可使用 $theme。';
+  }
+
+  @override
+  String get settingsViewPlans => '查看会员方案';
+
+  @override
+  String get indexedLibraryEntryTitle => '已索引媒体库';
+
+  @override
+  String get indexedLibraryEntrySubtitle => '扫描后按标题浏览，可直接播放';
+
+  @override
+  String get indexedLibraryTitle => '已索引媒体库';
+
+  @override
+  String get indexedLibrarySearchHint => '搜索标题或路径';
+
+  @override
+  String get indexedLibraryScan => '扫描';
+
+  @override
+  String get indexedLibraryScanning => '扫描中';
+
+  @override
+  String indexedLibraryCount(int count) {
+    return '共 $count 条';
+  }
+
+  @override
+  String get indexedLibraryAll => '全部';
+
+  @override
+  String get indexedLibraryMatched => '已匹配';
+
+  @override
+  String get indexedLibraryPending => '待刮削';
+
+  @override
+  String get indexedLibraryEmpty => '媒体库为空';
+
+  @override
+  String get indexedLibraryEmptyHint => '选择一个数据源后点击「扫描」开始建立索引';
+
+  @override
+  String get indexedLibraryBackToSources => '返回来源列表';
+
+  @override
+  String get indexedLibraryRust => 'Rust 索引';
+
+  @override
+  String get indexedLibraryRustUnavailable => 'Rust 不可用';
+
+  @override
+  String get indexedLibraryPendingMetadata => '待刮削元数据';
 
   @override
   String get settingsLanguageEn => 'English';

@@ -1,13 +1,15 @@
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
 import 'dart:io' show Platform;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:provider/provider.dart';
-import 'native_bridge.dart';
+import 'features/content_sources/services/content_source_store.dart';
+import 'features/discover/services/tmdb_credentials.dart';
+import 'features/quark/services/cloud_drive_services.dart';
+import 'features/quark/services/quark_auth_service.dart';
 
 // i18n
 import 'l10n/generated/app_localizations.dart';
@@ -31,6 +33,7 @@ import 'features/auth/presentation/pages/account_page.dart';
 // 新的设计系统
 import 'core/theme/app_theme.dart';
 import 'core/widgets/main_navigation.dart';
+import 'player/player_config.dart';
 import 'player_window/desktop_player_window.dart';
 import 'player_window/window_focus_bridge.dart';
 
@@ -79,15 +82,19 @@ Future<void> main() async {
     print('[Main] Supabase 初始化失败: $e');
   }
 
-  MediaKit.ensureInitialized();
-  print('[Main] media_kit 已初始化');
-
-  try {
-    final result = await NativeBridge.initialize();
-    print('[Main] Native bridge initialized: $result');
-  } catch (error) {
-    print('[Main] Failed to initialize native library: $error');
+  // 预载入已保存的语言、播放器配置、内容源、夸克账号与 TMDB 凭证：必须在任何发现页/播放器创建前完成。
+  await LocaleProvider.preload();
+  await PlayerConfig().load();
+  await ContentSourceStore.instance.preload();
+  if (playerPayload == null) {
+    await ContentSourceStore.instance.ensureDefaultPanSourcesInstalled();
   }
+  await QuarkAuthService.instance.preload();
+  await UcAuthService.instance.preload();
+  await Pan123AuthService.instance.preload();
+  await TmdbCredentials.load(
+    userId: Supabase.instance.client.auth.currentUser?.id,
+  );
 
   if (isDesktop) {
     await windowManager.ensureInitialized();
@@ -135,23 +142,27 @@ Future<void> main() async {
   runApp(const BovaPlayerApp());
 }
 
-class BovaPlayerApp extends StatelessWidget {
+class BovaPlayerApp extends StatefulWidget {
   const BovaPlayerApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final authRepository = AuthRepositoryImpl();
-    final authService = AuthService(authRepository);
-    final billingRepository = BillingRepositoryImpl();
-    final billingService = BillingService(billingRepository);
+  State<BovaPlayerApp> createState() => _BovaPlayerAppState();
+}
 
+class _BovaPlayerAppState extends State<BovaPlayerApp> {
+  late final AuthService _authService = AuthService(AuthRepositoryImpl());
+  late final BillingService _billingService =
+      BillingService(BillingRepositoryImpl());
+
+  @override
+  Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) => auth_provider.AuthProvider(authService),
+          create: (_) => auth_provider.AuthProvider(_authService),
         ),
         ChangeNotifierProvider(
-          create: (_) => BillingProvider(billingService),
+          create: (_) => BillingProvider(_billingService),
         ),
         ChangeNotifierProvider(create: (_) => LocaleProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),

@@ -6,7 +6,7 @@ import 'design_system.dart';
 
 /// BovaPlayer 应用主题
 class AppTheme {
-  static const Color buttonAccent = Color(0xFFE11D48);
+  static const Color buttonAccent = DesignSystem.brandPrimary;
 
   /// 根据 AppThemeMode 获取对应主题
   static ThemeData themeFor(AppThemeMode mode) {
@@ -25,6 +25,7 @@ class AppTheme {
   /// 浅色主题
   static ThemeData get lightTheme {
     return ThemeData(
+      fontFamily: DesignSystem.fontFamily,
       useMaterial3: true,
       brightness: Brightness.light,
       colorScheme: const ColorScheme.light(
@@ -49,7 +50,6 @@ class AppTheme {
           color: DesignSystem.neutral900,
           fontSize: DesignSystem.textLg,
           fontWeight: DesignSystem.weightSemibold,
-          letterSpacing: -0.3,
         ),
       ),
       cardTheme: CardThemeData(
@@ -58,7 +58,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(
-            Radius.circular(DesignSystem.radiusLg),
+            Radius.circular(DesignSystem.radiusMd),
           ),
         ),
         shadowColor: DesignSystem.neutral900.withValues(alpha: 0.06),
@@ -122,7 +122,6 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: DesignSystem.textBase,
             fontWeight: DesignSystem.weightSemibold,
-            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -142,7 +141,6 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: DesignSystem.textBase,
             fontWeight: DesignSystem.weightSemibold,
-            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -156,7 +154,6 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: DesignSystem.textBase,
             fontWeight: DesignSystem.weightMedium,
-            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -180,7 +177,6 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: DesignSystem.textBase,
             fontWeight: DesignSystem.weightMedium,
-            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -195,7 +191,7 @@ class AppTheme {
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: Colors.white,
-        selectedItemColor: DesignSystem.accent600,
+        selectedItemColor: DesignSystem.brandPrimary,
         unselectedItemColor: DesignSystem.neutral500,
         selectedLabelStyle: TextStyle(
           fontSize: DesignSystem.textXs,
@@ -212,49 +208,42 @@ class AppTheme {
           fontSize: DesignSystem.text3xl,
           fontWeight: DesignSystem.weightBold,
           color: DesignSystem.neutral900,
-          letterSpacing: -0.5,
           height: DesignSystem.lineHeightTight,
         ),
         displayMedium: TextStyle(
           fontSize: DesignSystem.text2xl,
           fontWeight: DesignSystem.weightBold,
           color: DesignSystem.neutral900,
-          letterSpacing: -0.4,
           height: DesignSystem.lineHeightTight,
         ),
         displaySmall: TextStyle(
           fontSize: DesignSystem.textXl,
           fontWeight: DesignSystem.weightSemibold,
           color: DesignSystem.neutral900,
-          letterSpacing: -0.3,
           height: DesignSystem.lineHeightNormal,
         ),
         headlineMedium: TextStyle(
           fontSize: DesignSystem.textLg,
           fontWeight: DesignSystem.weightSemibold,
           color: DesignSystem.neutral900,
-          letterSpacing: -0.2,
           height: DesignSystem.lineHeightNormal,
         ),
         titleLarge: TextStyle(
           fontSize: DesignSystem.textBase,
           fontWeight: DesignSystem.weightSemibold,
           color: DesignSystem.neutral900,
-          letterSpacing: -0.2,
           height: DesignSystem.lineHeightNormal,
         ),
         bodyLarge: TextStyle(
           fontSize: DesignSystem.textBase,
           fontWeight: DesignSystem.weightRegular,
           color: DesignSystem.neutral900,
-          letterSpacing: -0.1,
           height: DesignSystem.lineHeightNormal,
         ),
         bodyMedium: TextStyle(
           fontSize: DesignSystem.textSm,
           fontWeight: DesignSystem.weightRegular,
           color: DesignSystem.neutral700,
-          letterSpacing: -0.1,
           height: DesignSystem.lineHeightNormal,
         ),
         bodySmall: TextStyle(
@@ -268,7 +257,6 @@ class AppTheme {
           fontSize: DesignSystem.textSm,
           fontWeight: DesignSystem.weightMedium,
           color: DesignSystem.neutral700,
-          letterSpacing: -0.1,
         ),
       ),
     );
@@ -282,11 +270,12 @@ class AppTheme {
   static const Color _darkTextPrimary = Color(0xFFF0F0F2);
   static const Color _darkTextSecondary = Color(0xFFA0A0A8);
   static const Color _darkTextTertiary = Color(0xFF6B6B75);
-  static const Color _darkAccent = Color(0xFFE11D48);
+  static const Color _darkAccent = DesignSystem.brandPrimary;
   static const Color _darkInputFill = Color(0xFF222228);
 
   static ThemeData get darkTheme {
     return ThemeData(
+      fontFamily: DesignSystem.fontFamily,
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: const ColorScheme.dark(
@@ -311,7 +300,6 @@ class AppTheme {
           color: _darkTextPrimary,
           fontSize: DesignSystem.textLg,
           fontWeight: DesignSystem.weightSemibold,
-          letterSpacing: -0.3,
         ),
       ),
       cardTheme: const CardThemeData(
@@ -320,7 +308,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.all(
-            Radius.circular(DesignSystem.radiusLg),
+            Radius.circular(DesignSystem.radiusMd),
           ),
           side: BorderSide(color: _darkCardBorder, width: 1),
         ),
@@ -378,7 +366,6 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: DesignSystem.textBase,
             fontWeight: DesignSystem.weightSemibold,
-            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -398,7 +385,6 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: DesignSystem.textBase,
             fontWeight: DesignSystem.weightSemibold,
-            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -412,7 +398,6 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: DesignSystem.textBase,
             fontWeight: DesignSystem.weightMedium,
-            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -433,7 +418,6 @@ class AppTheme {
           textStyle: const TextStyle(
             fontSize: DesignSystem.textBase,
             fontWeight: DesignSystem.weightMedium,
-            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -465,49 +449,42 @@ class AppTheme {
           fontSize: DesignSystem.text3xl,
           fontWeight: DesignSystem.weightBold,
           color: _darkTextPrimary,
-          letterSpacing: -0.5,
           height: DesignSystem.lineHeightTight,
         ),
         displayMedium: TextStyle(
           fontSize: DesignSystem.text2xl,
           fontWeight: DesignSystem.weightBold,
           color: _darkTextPrimary,
-          letterSpacing: -0.4,
           height: DesignSystem.lineHeightTight,
         ),
         displaySmall: TextStyle(
           fontSize: DesignSystem.textXl,
           fontWeight: DesignSystem.weightSemibold,
           color: _darkTextPrimary,
-          letterSpacing: -0.3,
           height: DesignSystem.lineHeightNormal,
         ),
         headlineMedium: TextStyle(
           fontSize: DesignSystem.textLg,
           fontWeight: DesignSystem.weightSemibold,
           color: _darkTextPrimary,
-          letterSpacing: -0.2,
           height: DesignSystem.lineHeightNormal,
         ),
         titleLarge: TextStyle(
           fontSize: DesignSystem.textBase,
           fontWeight: DesignSystem.weightSemibold,
           color: _darkTextPrimary,
-          letterSpacing: -0.2,
           height: DesignSystem.lineHeightNormal,
         ),
         bodyLarge: TextStyle(
           fontSize: DesignSystem.textBase,
           fontWeight: DesignSystem.weightRegular,
           color: _darkTextPrimary,
-          letterSpacing: -0.1,
           height: DesignSystem.lineHeightNormal,
         ),
         bodyMedium: TextStyle(
           fontSize: DesignSystem.textSm,
           fontWeight: DesignSystem.weightRegular,
           color: _darkTextSecondary,
-          letterSpacing: -0.1,
           height: DesignSystem.lineHeightNormal,
         ),
         bodySmall: TextStyle(
@@ -521,7 +498,6 @@ class AppTheme {
           fontSize: DesignSystem.textSm,
           fontWeight: DesignSystem.weightMedium,
           color: _darkTextSecondary,
-          letterSpacing: -0.1,
         ),
       ),
     );
@@ -532,10 +508,10 @@ class AppTheme {
   static const Color _cyberBg = Color(0xFF0A0A12);
   static const Color _cyberCard = Color(0xFF12121E);
   static const Color _cyberCardBorder = Color(0xFF1E1E35);
-  static const Color _cyberNeon = Color(0xFF00F0FF);      // 霓虹青
-  static const Color _cyberPink = Color(0xFFFF2D7A);      // 霓虹粉
-  static const Color _cyberPurple = Color(0xFFA855F7);    // 霓虹紫
-  static const Color _cyberYellow = Color(0xFFFFE600);    // 霓虹黄
+  static const Color _cyberNeon = Color(0xFF00F0FF); // 霓虹青
+  static const Color _cyberPink = Color(0xFFFF2D7A); // 霓虹粉
+  static const Color _cyberPurple = Color(0xFFA855F7); // 霓虹紫
+  static const Color _cyberYellow = Color(0xFFFFE600); // 霓虹黄
   static const Color _cyberTextPrimary = Color(0xFFE8E8F0);
   static const Color _cyberTextSecondary = Color(0xFF8888A0);
   static const Color _cyberTextTertiary = Color(0xFF555570);
@@ -551,27 +527,28 @@ class AppTheme {
   static const Color cyberCardBorder = _cyberCardBorder;
 
   // ============== 小蜜 Pro 主题颜色 ==============
-  static const Color _sweetieBg            = Color(0xFFFFF6FA);   // 奶油粉背景
-  static const Color _sweetieCard          = Color(0xFFFFFDFE);   // 微暖白卡片
-  static const Color _sweetieCardBorder    = Color(0xFFFFD9E8);   // 柔亮粉边框
-  static const Color _sweetieHotPink       = Color(0xFFFF4FAF);   // 亮玫粉主色
-  static const Color _sweetieSoftPink      = Color(0xFFFFC2D9);   // 云朵粉辅色
-  static const Color _sweetiePeachGlow     = Color(0xFFFFB86C);   // 蜜桃高光色
-  static const Color _sweetieTextPrimary   = Color(0xFF452338);   // 莓果棕主文字
-  static const Color _sweetieTextSecondary = Color(0xFF8F5A74);   // 柔莓副文字
-  static const Color _sweetieTextTertiary  = Color(0xFFC792AB);   // 浅莓弱文字
-  static const Color _sweetieInputFill     = Color(0xFFFFF2F7);   // 柔粉输入底
+  static const Color _sweetieBg = Color(0xFFFFF6FA); // 奶油粉背景
+  static const Color _sweetieCard = Color(0xFFFFFDFE); // 微暖白卡片
+  static const Color _sweetieCardBorder = Color(0xFFFFD9E8); // 柔亮粉边框
+  static const Color _sweetieHotPink = Color(0xFFFF4FAF); // 亮玫粉主色
+  static const Color _sweetieSoftPink = Color(0xFFFFC2D9); // 云朵粉辅色
+  static const Color _sweetiePeachGlow = Color(0xFFFFB86C); // 蜜桃高光色
+  static const Color _sweetieTextPrimary = Color(0xFF452338); // 莓果棕主文字
+  static const Color _sweetieTextSecondary = Color(0xFF8F5A74); // 柔莓副文字
+  static const Color _sweetieTextTertiary = Color(0xFFC792AB); // 浅莓弱文字
+  static const Color _sweetieInputFill = Color(0xFFFFF2F7); // 柔粉输入底
 
   // 小蜜主题公开颜色（供组件使用）
-  static const Color sweetieHotPink    = _sweetieHotPink;
-  static const Color sweetieSoftPink   = _sweetieSoftPink;
-  static const Color sweetiePeachGlow  = _sweetiePeachGlow;
-  static const Color sweetieBg         = _sweetieBg;
-  static const Color sweetieCard       = _sweetieCard;
+  static const Color sweetieHotPink = _sweetieHotPink;
+  static const Color sweetieSoftPink = _sweetieSoftPink;
+  static const Color sweetiePeachGlow = _sweetiePeachGlow;
+  static const Color sweetieBg = _sweetieBg;
+  static const Color sweetieCard = _sweetieCard;
   static const Color sweetieCardBorder = _sweetieCardBorder;
 
   static ThemeData get cyberpunkTheme {
     return ThemeData(
+      fontFamily: DesignSystem.fontFamily,
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: const ColorScheme.dark(
@@ -827,6 +804,7 @@ class AppTheme {
 
   static ThemeData get sweetieProTheme {
     return ThemeData(
+      fontFamily: DesignSystem.fontFamily,
       useMaterial3: true,
       brightness: Brightness.light,
       colorScheme: const ColorScheme.light(
@@ -873,67 +851,89 @@ class AppTheme {
         filled: true,
         fillColor: _sweetieInputFill,
         border: OutlineInputBorder(
-          borderRadius: const BorderRadius.all(Radius.circular(DesignSystem.radiusSm)),
-          borderSide: BorderSide(color: _sweetieHotPink.withValues(alpha: 0.28)),
+          borderRadius:
+              const BorderRadius.all(Radius.circular(DesignSystem.radiusSm)),
+          borderSide:
+              BorderSide(color: _sweetieHotPink.withValues(alpha: 0.28)),
         ),
         enabledBorder: const OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(DesignSystem.radiusSm)),
+          borderRadius:
+              BorderRadius.all(Radius.circular(DesignSystem.radiusSm)),
           borderSide: BorderSide(color: _sweetieCardBorder),
         ),
         focusedBorder: const OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(DesignSystem.radiusSm)),
+          borderRadius:
+              BorderRadius.all(Radius.circular(DesignSystem.radiusSm)),
           borderSide: BorderSide(color: _sweetieHotPink, width: 2),
         ),
         errorBorder: const OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(DesignSystem.radiusSm)),
+          borderRadius:
+              BorderRadius.all(Radius.circular(DesignSystem.radiusSm)),
           borderSide: BorderSide(color: Color(0xFFFF4757), width: 1),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: DesignSystem.space4,
           vertical: DesignSystem.space3,
         ),
-        hintStyle: const TextStyle(color: _sweetieTextTertiary, fontSize: DesignSystem.textBase),
+        hintStyle: const TextStyle(
+            color: _sweetieTextTertiary, fontSize: DesignSystem.textBase),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           elevation: 0,
           backgroundColor: _sweetieHotPink,
           foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: DesignSystem.space6, vertical: DesignSystem.space4),
+          padding: const EdgeInsets.symmetric(
+              horizontal: DesignSystem.space6, vertical: DesignSystem.space4),
           shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
+            borderRadius:
+                BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
           ),
-          textStyle: const TextStyle(fontSize: DesignSystem.textBase, fontWeight: DesignSystem.weightBold),
+          textStyle: const TextStyle(
+              fontSize: DesignSystem.textBase,
+              fontWeight: DesignSystem.weightBold),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: _sweetieHotPink,
           foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: DesignSystem.space6, vertical: DesignSystem.space4),
+          padding: const EdgeInsets.symmetric(
+              horizontal: DesignSystem.space6, vertical: DesignSystem.space4),
           shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
+            borderRadius:
+                BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
           ),
-          textStyle: const TextStyle(fontSize: DesignSystem.textBase, fontWeight: DesignSystem.weightBold),
+          textStyle: const TextStyle(
+              fontSize: DesignSystem.textBase,
+              fontWeight: DesignSystem.weightBold),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: _sweetieHotPink,
-          padding: const EdgeInsets.symmetric(horizontal: DesignSystem.space4, vertical: DesignSystem.space3),
-          textStyle: const TextStyle(fontSize: DesignSystem.textBase, fontWeight: DesignSystem.weightMedium),
+          padding: const EdgeInsets.symmetric(
+              horizontal: DesignSystem.space4, vertical: DesignSystem.space3),
+          textStyle: const TextStyle(
+              fontSize: DesignSystem.textBase,
+              fontWeight: DesignSystem.weightMedium),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: _sweetieHotPink,
           backgroundColor: Colors.white,
-          side: BorderSide(color: _sweetieHotPink.withValues(alpha: 0.55), width: 1.5),
-          padding: const EdgeInsets.symmetric(horizontal: DesignSystem.space6, vertical: DesignSystem.space4),
+          side: BorderSide(
+              color: _sweetieHotPink.withValues(alpha: 0.55), width: 1.5),
+          padding: const EdgeInsets.symmetric(
+              horizontal: DesignSystem.space6, vertical: DesignSystem.space4),
           shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
+            borderRadius:
+                BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
           ),
-          textStyle: const TextStyle(fontSize: DesignSystem.textBase, fontWeight: DesignSystem.weightMedium),
+          textStyle: const TextStyle(
+              fontSize: DesignSystem.textBase,
+              fontWeight: DesignSystem.weightMedium),
         ),
       ),
       iconTheme: const IconThemeData(color: _sweetieTextSecondary, size: 20),
@@ -946,20 +946,67 @@ class AppTheme {
         backgroundColor: _sweetieCard,
         selectedItemColor: _sweetieHotPink,
         unselectedItemColor: _sweetieTextTertiary,
-        selectedLabelStyle: TextStyle(fontSize: DesignSystem.textXs, fontWeight: DesignSystem.weightBold),
-        unselectedLabelStyle: TextStyle(fontSize: DesignSystem.textXs, fontWeight: DesignSystem.weightMedium),
+        selectedLabelStyle: TextStyle(
+            fontSize: DesignSystem.textXs, fontWeight: DesignSystem.weightBold),
+        unselectedLabelStyle: TextStyle(
+            fontSize: DesignSystem.textXs,
+            fontWeight: DesignSystem.weightMedium),
         elevation: 0,
       ),
       textTheme: const TextTheme(
-        displayLarge: TextStyle(fontSize: DesignSystem.text3xl, fontWeight: DesignSystem.weightBold, color: _sweetieTextPrimary, letterSpacing: -0.5, height: DesignSystem.lineHeightTight),
-        displayMedium: TextStyle(fontSize: DesignSystem.text2xl, fontWeight: DesignSystem.weightBold, color: _sweetieTextPrimary, letterSpacing: -0.4, height: DesignSystem.lineHeightTight),
-        displaySmall: TextStyle(fontSize: DesignSystem.textXl, fontWeight: DesignSystem.weightSemibold, color: _sweetieTextPrimary, letterSpacing: -0.3, height: DesignSystem.lineHeightNormal),
-        headlineMedium: TextStyle(fontSize: DesignSystem.textLg, fontWeight: DesignSystem.weightSemibold, color: _sweetieTextPrimary, letterSpacing: -0.2, height: DesignSystem.lineHeightNormal),
-        titleLarge: TextStyle(fontSize: DesignSystem.textBase, fontWeight: DesignSystem.weightSemibold, color: _sweetieTextPrimary, letterSpacing: -0.2, height: DesignSystem.lineHeightNormal),
-        bodyLarge: TextStyle(fontSize: DesignSystem.textBase, fontWeight: DesignSystem.weightRegular, color: _sweetieTextPrimary, letterSpacing: -0.1, height: DesignSystem.lineHeightNormal),
-        bodyMedium: TextStyle(fontSize: DesignSystem.textSm, fontWeight: DesignSystem.weightRegular, color: _sweetieTextSecondary, letterSpacing: -0.1, height: DesignSystem.lineHeightNormal),
-        bodySmall: TextStyle(fontSize: DesignSystem.textXs, fontWeight: DesignSystem.weightRegular, color: _sweetieTextTertiary, letterSpacing: 0, height: DesignSystem.lineHeightNormal),
-        labelLarge: TextStyle(fontSize: DesignSystem.textSm, fontWeight: DesignSystem.weightMedium, color: _sweetieTextSecondary, letterSpacing: 0.3),
+        displayLarge: TextStyle(
+            fontSize: DesignSystem.text3xl,
+            fontWeight: DesignSystem.weightBold,
+            color: _sweetieTextPrimary,
+            letterSpacing: 0,
+            height: DesignSystem.lineHeightTight),
+        displayMedium: TextStyle(
+            fontSize: DesignSystem.text2xl,
+            fontWeight: DesignSystem.weightBold,
+            color: _sweetieTextPrimary,
+            letterSpacing: 0,
+            height: DesignSystem.lineHeightTight),
+        displaySmall: TextStyle(
+            fontSize: DesignSystem.textXl,
+            fontWeight: DesignSystem.weightSemibold,
+            color: _sweetieTextPrimary,
+            letterSpacing: 0,
+            height: DesignSystem.lineHeightNormal),
+        headlineMedium: TextStyle(
+            fontSize: DesignSystem.textLg,
+            fontWeight: DesignSystem.weightSemibold,
+            color: _sweetieTextPrimary,
+            letterSpacing: 0,
+            height: DesignSystem.lineHeightNormal),
+        titleLarge: TextStyle(
+            fontSize: DesignSystem.textBase,
+            fontWeight: DesignSystem.weightSemibold,
+            color: _sweetieTextPrimary,
+            letterSpacing: 0,
+            height: DesignSystem.lineHeightNormal),
+        bodyLarge: TextStyle(
+            fontSize: DesignSystem.textBase,
+            fontWeight: DesignSystem.weightRegular,
+            color: _sweetieTextPrimary,
+            letterSpacing: 0,
+            height: DesignSystem.lineHeightNormal),
+        bodyMedium: TextStyle(
+            fontSize: DesignSystem.textSm,
+            fontWeight: DesignSystem.weightRegular,
+            color: _sweetieTextSecondary,
+            letterSpacing: 0,
+            height: DesignSystem.lineHeightNormal),
+        bodySmall: TextStyle(
+            fontSize: DesignSystem.textXs,
+            fontWeight: DesignSystem.weightRegular,
+            color: _sweetieTextTertiary,
+            letterSpacing: 0,
+            height: DesignSystem.lineHeightNormal),
+        labelLarge: TextStyle(
+            fontSize: DesignSystem.textSm,
+            fontWeight: DesignSystem.weightMedium,
+            color: _sweetieTextSecondary,
+            letterSpacing: 0.3),
       ),
     );
   }

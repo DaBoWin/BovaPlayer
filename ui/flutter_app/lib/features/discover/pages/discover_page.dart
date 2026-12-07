@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/config/env_config.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/design_system.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../settings/pages/settings_page.dart';
 import '../controllers/discover_controller.dart';
 import '../models/discover_feed.dart';
 import '../models/discover_section.dart';
@@ -15,6 +17,7 @@ import '../widgets/discover_latency_indicator.dart';
 import '../widgets/discover_matched_source_strip.dart';
 import '../widgets/discover_poster_card.dart';
 import '../services/discover_library_resolver_service.dart';
+import '../services/tmdb_credentials.dart';
 import '../services/tmdb_service.dart';
 import '../widgets/discover_section_row.dart';
 
@@ -29,6 +32,7 @@ class DiscoverPage extends StatefulWidget {
     this.onSaveItem,
     this.isBookmarked,
     this.bookmarkListenable,
+    this.onOpenSettings,
   });
 
   final DiscoverFeed feed;
@@ -43,20 +47,33 @@ class DiscoverPage extends StatefulWidget {
   final Future<void> Function(TmdbMediaItem item)? onSaveItem;
   final bool Function(TmdbMediaItem item)? isBookmarked;
   final Listenable? bookmarkListenable;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
 
 class _DiscoverPageState extends State<DiscoverPage> {
-  late final DiscoverController _controller;
+  late DiscoverController _controller;
   String? _lastLocaleCode;
+  String? _lastTmdbLanguage;
 
   @override
   void initState() {
     super.initState();
+    _lastTmdbLanguage = EnvConfig.tmdbLanguage;
     _controller = DiscoverController(service: widget.tmdbService);
     _controller.load(widget.feed, force: true);
+    // 用户在设置页保存/清除凭证后，用新凭证重建服务再拉一次。
+    TmdbCredentials.revision.addListener(_handleCredentialChange);
+  }
+
+  void _handleCredentialChange() {
+    if (!mounted) return;
+    _controller.dispose();
+    _controller = DiscoverController(service: widget.tmdbService);
+    _controller.load(widget.feed, force: true);
+    setState(() {});
   }
 
   @override
@@ -71,14 +88,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final localeCode = Localizations.localeOf(context).languageCode;
-    if (_lastLocaleCode != null && _lastLocaleCode != localeCode) {
+    final tmdbLang = EnvConfig.tmdbLanguage;
+    if ((_lastLocaleCode != null && _lastLocaleCode != localeCode) ||
+        (_lastTmdbLanguage != null && _lastTmdbLanguage != tmdbLang)) {
       _controller.load(widget.feed, force: true);
     }
     _lastLocaleCode = localeCode;
+    _lastTmdbLanguage = tmdbLang;
   }
 
   @override
   void dispose() {
+    TmdbCredentials.revision.removeListener(_handleCredentialChange);
     _controller.dispose();
     super.dispose();
   }
@@ -212,7 +233,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                                   fontSize: DesignSystem.textSm,
                                   fontWeight: DesignSystem.weightSemibold,
                                   color: scheme.onSurface,
-                                  letterSpacing: -0.15,
+                                  letterSpacing: 0,
                                 ),
                               ),
                             ),
@@ -249,7 +270,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                         fontSize: DesignSystem.textSm,
                         fontWeight: DesignSystem.weightSemibold,
                         color: scheme.onSurface,
-                        letterSpacing: -0.1,
+                        letterSpacing: 0,
                       ),
                     ),
                   ),
@@ -298,7 +319,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
       animation: animation,
       builder: (context, _) {
         if (!_controller.isConfigured) {
-          return _ConfigurationEmptyState(feed: widget.feed);
+          return _ConfigurationEmptyState(
+            feed: widget.feed,
+            onOpenSettings: widget.onOpenSettings,
+          );
         }
 
         if (_controller.isLoading && _controller.payload == null) {
@@ -421,7 +445,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
                         ),
                       ),
                     ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: isMobile ? 116 : 36),
+                  ),
                 ],
               );
             },
@@ -542,7 +568,7 @@ class _QuickPlayButtonState extends State<_QuickPlayButton> {
                     color: scheme.onSurface.withValues(
                       alpha: _isCoolingDown ? 0.62 : 1,
                     ),
-                    letterSpacing: -0.1,
+                    letterSpacing: 0,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -577,7 +603,7 @@ class _SectionIntro extends StatelessWidget {
             fontSize: 34,
             fontWeight: DesignSystem.weightMedium,
             color: scheme.onSurface.withValues(alpha: 0.7),
-            letterSpacing: -0.9,
+            letterSpacing: 0,
           ),
         ),
         const SizedBox(height: 8),
@@ -594,9 +620,13 @@ class _SectionIntro extends StatelessWidget {
 }
 
 class _ConfigurationEmptyState extends StatelessWidget {
-  const _ConfigurationEmptyState({required this.feed});
+  const _ConfigurationEmptyState({
+    required this.feed,
+    this.onOpenSettings,
+  });
 
   final DiscoverFeed feed;
+  final VoidCallback? onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -642,7 +672,7 @@ class _ConfigurationEmptyState extends StatelessWidget {
                   fontSize: 28,
                   fontWeight: DesignSystem.weightSemibold,
                   color: scheme.onSurface,
-                  letterSpacing: -0.8,
+                  letterSpacing: 0,
                 ),
               ),
               const SizedBox(height: 12),
@@ -654,6 +684,29 @@ class _ConfigurationEmptyState extends StatelessWidget {
                   color: scheme.onSurface.withValues(alpha: 0.5),
                   height: 1.6,
                 ),
+              ),
+              const SizedBox(height: 22),
+              FilledButton.icon(
+                onPressed: onOpenSettings ??
+                    () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const SettingsPage()),
+                      );
+                    },
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius:
+                        BorderRadius.circular(DesignSystem.radiusFull),
+                  ),
+                ),
+                icon: const Icon(Icons.settings_outlined, size: 18),
+                label: Text(l.settingsTitle),
               ),
             ],
           ),
@@ -724,7 +777,7 @@ class _DiscoverErrorState extends StatelessWidget {
                   fontSize: 24,
                   fontWeight: DesignSystem.weightSemibold,
                   color: scheme.onSurface,
-                  letterSpacing: -0.7,
+                  letterSpacing: 0,
                 ),
               ),
               const SizedBox(height: 12),

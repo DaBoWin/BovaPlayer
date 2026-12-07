@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/design_system.dart';
 import '../../../core/theme/bova_icons.dart';
+import '../../../core/theme/design_system.dart';
 import '../../../core/widgets/bova_card.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../models/network_file.dart';
@@ -17,6 +17,7 @@ class MediaLibraryBrowserView extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final ValueChanged<String> onNavigateTo;
   final ValueChanged<NetworkFile> onItemTap;
+  final bool showNavigationHeader;
 
   const MediaLibraryBrowserView({
     super.key,
@@ -28,7 +29,15 @@ class MediaLibraryBrowserView extends StatelessWidget {
     required this.onRefresh,
     required this.onNavigateTo,
     required this.onItemTap,
+    this.showNavigationHeader = true,
   });
+
+  String? _parentPath(String path) {
+    final segments = path.split('/').where((s) => s.isNotEmpty).toList();
+    if (segments.isEmpty) return null;
+    if (segments.length == 1) return '/';
+    return '/${segments.sublist(0, segments.length - 1).join('/')}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,17 +47,32 @@ class MediaLibraryBrowserView extends StatelessWidget {
         }
         return a.name.toLowerCase().compareTo(b.name.toLowerCase());
       });
+    final isMobile = DesignSystem.isMobile(context);
+    final parentPath = _parentPath(currentPath);
 
     return Padding(
-      padding: const EdgeInsets.all(DesignSystem.space4),
+      padding: const EdgeInsets.fromLTRB(
+        DesignSystem.space4,
+        DesignSystem.space4,
+        DesignSystem.space4,
+        0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _BrowserHero(
-              source: source, currentPath: currentPath, onRefresh: onRefresh),
-          const SizedBox(height: DesignSystem.space4),
-          _BreadcrumbRow(currentPath: currentPath, onNavigateTo: onNavigateTo),
-          const SizedBox(height: DesignSystem.space4),
+          if (showNavigationHeader) ...[
+            _BrowserHero(
+              source: source,
+              currentPath: currentPath,
+              onRefresh: onRefresh,
+              onNavigateUp:
+                  parentPath != null ? () => onNavigateTo(parentPath) : null,
+            ),
+            const SizedBox(height: DesignSystem.space4),
+            _BreadcrumbRow(
+                currentPath: currentPath, onNavigateTo: onNavigateTo),
+            const SizedBox(height: DesignSystem.space4),
+          ],
           Expanded(
             child: AnimatedSwitcher(
               duration: DesignSystem.durationNormal,
@@ -63,6 +87,9 @@ class MediaLibraryBrowserView extends StatelessWidget {
                           ? const _BrowserEmptyState()
                           : ListView.separated(
                               key: ValueKey(currentPath),
+                              padding: EdgeInsets.only(
+                                bottom: isMobile ? 112 : DesignSystem.space6,
+                              ),
                               itemCount: sortedItems.length,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(height: DesignSystem.space3),
@@ -86,82 +113,57 @@ class _BrowserHero extends StatelessWidget {
   final MediaSource source;
   final String currentPath;
   final Future<void> Function() onRefresh;
+  final VoidCallback? onNavigateUp;
 
   const _BrowserHero({
     required this.source,
     required this.currentPath,
     required this.onRefresh,
+    this.onNavigateUp,
   });
 
   @override
   Widget build(BuildContext context) {
-    final visual = mediaSourceVisual(source.type, context: context);
+    final scheme = Theme.of(context).colorScheme;
 
     return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: DesignSystem.space3, vertical: DesignSystem.space2),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
-        border: Border.all(color: DesignSystem.neutral200),
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(DesignSystem.space5),
-        child: Row(
-          children: [
-            Container(
-              width: 54,
-              height: 54,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [visual.primary, visual.secondary],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-              ),
-              child: Icon(visual.icon, color: Colors.white, size: 24),
-            ),
-            const SizedBox(width: DesignSystem.space4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    source.name,
-                    style: const TextStyle(
-                      fontSize: DesignSystem.textLg,
-                      fontWeight: DesignSystem.weightSemibold,
-                      color: DesignSystem.neutral900,
-                    ),
-                  ),
-                  const SizedBox(height: DesignSystem.space1),
-                  Text(
-                    sourceEndpointLabel(source),
-                    style: const TextStyle(
-                      fontSize: DesignSystem.textSm,
-                      color: DesignSystem.neutral600,
-                    ),
-                  ),
-                  const SizedBox(height: DesignSystem.space2),
-                  Text(
-                    S.of(context).browserCurrentPath(currentPath),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: DesignSystem.textXs,
-                      color: DesignSystem.neutral500,
-                    ),
-                  ),
-                ],
+      child: Row(
+        children: [
+          Icon(Icons.folder_open_rounded, size: 20, color: scheme.primary),
+          const SizedBox(width: DesignSystem.space2),
+          Expanded(
+            child: Text(
+              source.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: DesignSystem.textBase,
+                fontWeight: DesignSystem.weightSemibold,
+                color: scheme.onSurface,
               ),
             ),
+          ),
+          if (onNavigateUp != null)
             IconButton(
-              onPressed: onRefresh,
-              tooltip: S.of(context).browserRefreshDir,
-              icon: const Icon(BovaIcons.refreshOutline,
-                  color: DesignSystem.neutral600),
+              iconSize: 20,
+              onPressed: onNavigateUp,
+              tooltip: S.of(context).actionBack,
+              icon: Icon(Icons.arrow_upward_rounded,
+                  color: scheme.onSurfaceVariant),
             ),
-          ],
-        ),
+          IconButton(
+            iconSize: 20,
+            onPressed: onRefresh,
+            tooltip: S.of(context).browserRefreshDir,
+            icon: Icon(Icons.refresh_rounded, color: scheme.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }
@@ -178,6 +180,7 @@ class _BreadcrumbRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final segments =
         currentPath.split('/').where((item) => item.isNotEmpty).toList();
     final children = <Widget>[
@@ -191,10 +194,13 @@ class _BreadcrumbRow extends StatelessWidget {
     var accumulator = '';
     for (var index = 0; index < segments.length; index++) {
       accumulator += '/${segments[index]}';
-      children.add(const Padding(
-        padding: EdgeInsets.symmetric(horizontal: DesignSystem.space1),
-        child: Icon(BovaIcons.chevronRight,
-            size: 16, color: DesignSystem.neutral400),
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: DesignSystem.space1),
+        child: Icon(
+          BovaIcons.chevronRight,
+          size: 16,
+          color: scheme.onSurface.withValues(alpha: 0.4),
+        ),
       ));
       children.add(
         _BreadcrumbChip(
@@ -227,8 +233,13 @@ class _BreadcrumbChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Material(
-      color: isActive ? DesignSystem.accent100 : Colors.white,
+      color: isActive
+          ? scheme.primary.withValues(alpha: isDark ? 0.2 : 0.12)
+          : scheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
       child: InkWell(
         onTap: onTap,
@@ -241,8 +252,9 @@ class _BreadcrumbChip extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
             border: Border.all(
-              color:
-                  isActive ? DesignSystem.accent200 : DesignSystem.neutral200,
+              color: isActive
+                  ? scheme.primary.withValues(alpha: 0.4)
+                  : scheme.outline.withValues(alpha: 0.18),
             ),
           ),
           child: Text(
@@ -252,8 +264,7 @@ class _BreadcrumbChip extends StatelessWidget {
               fontWeight: isActive
                   ? DesignSystem.weightSemibold
                   : DesignSystem.weightMedium,
-              color:
-                  isActive ? DesignSystem.accent700 : DesignSystem.neutral700,
+              color: isActive ? scheme.primary : scheme.onSurface,
             ),
           ),
         ),
@@ -267,17 +278,18 @@ class _BrowserLoadingState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CircularProgressIndicator(color: DesignSystem.accent600),
+          CircularProgressIndicator(color: scheme.primary),
           const SizedBox(height: DesignSystem.space4),
           Text(
             S.of(context).browserLoadingDir,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: DesignSystem.textSm,
-              color: DesignSystem.neutral600,
+              color: scheme.onSurface.withValues(alpha: 0.65),
             ),
           ),
         ],
@@ -294,6 +306,7 @@ class _BrowserErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -306,31 +319,31 @@ class _BrowserErrorState extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: DesignSystem.error.withValues(alpha: 0.08),
+                  color: scheme.error.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.wifi_tethering_error_rounded,
-                  color: DesignSystem.error,
+                  color: scheme.error,
                   size: 30,
                 ),
               ),
               const SizedBox(height: DesignSystem.space4),
               Text(
                 S.of(context).browserLoadFailed,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: DesignSystem.textLg,
                   fontWeight: DesignSystem.weightSemibold,
-                  color: DesignSystem.neutral900,
+                  color: scheme.onSurface,
                 ),
               ),
               const SizedBox(height: DesignSystem.space2),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: DesignSystem.textSm,
-                  color: DesignSystem.neutral600,
+                  color: scheme.onSurface.withValues(alpha: 0.65),
                   height: 1.5,
                 ),
               ),
@@ -353,6 +366,7 @@ class _BrowserEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
@@ -365,31 +379,31 @@ class _BrowserEmptyState extends StatelessWidget {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: DesignSystem.neutral100,
+                  color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
                 ),
-                child: const Icon(
+                child: Icon(
                   BovaIcons.folderOpen,
-                  color: DesignSystem.neutral500,
+                  color: scheme.onSurface.withValues(alpha: 0.55),
                   size: 30,
                 ),
               ),
               const SizedBox(height: DesignSystem.space4),
               Text(
                 S.of(context).browserDirEmpty,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: DesignSystem.textLg,
                   fontWeight: DesignSystem.weightSemibold,
-                  color: DesignSystem.neutral900,
+                  color: scheme.onSurface,
                 ),
               ),
               const SizedBox(height: DesignSystem.space2),
               Text(
                 S.of(context).browserDirEmptyHint,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: DesignSystem.textSm,
-                  color: DesignSystem.neutral600,
+                  color: scheme.onSurface.withValues(alpha: 0.65),
                 ),
               ),
             ],
@@ -408,6 +422,7 @@ class _FileItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final visual = mediaFileVisual(item, context: context);
     final meta = item.isDirectory
         ? '${S.of(context).browserFolder} · ${S.of(context).browserClickToEnter}'
@@ -436,10 +451,10 @@ class _FileItemCard extends StatelessWidget {
                   item.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: DesignSystem.textBase,
                     fontWeight: DesignSystem.weightSemibold,
-                    color: DesignSystem.neutral900,
+                    color: scheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: DesignSystem.space1),
@@ -447,9 +462,9 @@ class _FileItemCard extends StatelessWidget {
                   meta,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: DesignSystem.textXs,
-                    color: DesignSystem.neutral600,
+                    color: scheme.onSurface.withValues(alpha: 0.62),
                   ),
                 ),
               ],
@@ -460,7 +475,7 @@ class _FileItemCard extends StatelessWidget {
             item.isDirectory
                 ? BovaIcons.chevronRight
                 : Icons.play_arrow_rounded,
-            color: DesignSystem.neutral500,
+            color: scheme.onSurface.withValues(alpha: 0.55),
           ),
         ],
       ),

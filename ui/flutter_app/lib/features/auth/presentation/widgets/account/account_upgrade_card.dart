@@ -40,18 +40,16 @@ class AccountUpgradeCard extends StatelessWidget {
         : c.isDark || c.isSpecial
             ? c.panelBorder
             : const Color(0xFFFBCFE8);
-    final eyebrowColor = isPro
-        ? const Color(0xFFE7E5E4)
-        : c.textTertiary;
+    final eyebrowColor = isPro ? const Color(0xFFE7E5E4) : c.textTertiary;
     final titleColor = isPro ? Colors.white : c.textPrimary;
-    final descriptionColor = isPro
-        ? Colors.white.withValues(alpha: 0.82)
-        : c.textSecondary;
-    final buttonBackground = isPro ? Colors.transparent : const Color(0xFFE11D48);
+    final descriptionColor =
+        isPro ? Colors.white.withValues(alpha: 0.82) : c.textSecondary;
+    final buttonBackground =
+        isPro ? Colors.transparent : DesignSystem.brandPrimary;
     const buttonForeground = Colors.white;
     final buttonBorderColor = isPro
         ? Colors.white.withValues(alpha: 0.44)
-        : const Color(0xFFE11D48);
+        : DesignSystem.brandPrimary;
 
     return AccountSurfacePanel(
       padding: EdgeInsets.zero,
@@ -94,9 +92,7 @@ class AccountUpgradeCard extends StatelessWidget {
               ),
               const SizedBox(height: DesignSystem.space2),
               Text(
-                isPro
-                    ? l.accountUpgradeLifetimeDesc
-                    : l.accountUpgradeProDesc,
+                isPro ? l.accountUpgradeLifetimeDesc : l.accountUpgradeProDesc,
                 style: TextStyle(
                   fontSize: DesignSystem.textSm,
                   color: descriptionColor,

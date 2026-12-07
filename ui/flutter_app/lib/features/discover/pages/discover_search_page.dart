@@ -9,6 +9,7 @@ import '../../../widgets/custom_app_bar.dart';
 import '../controllers/discover_search_controller.dart';
 import '../models/tmdb_media_item.dart';
 import '../services/discover_library_resolver_service.dart';
+import '../services/tmdb_credentials.dart';
 import '../services/tmdb_service.dart';
 import '../widgets/discover_bookmark_button.dart';
 import '../widgets/discover_matched_source_strip.dart';
@@ -25,6 +26,7 @@ class DiscoverSearchPage extends StatefulWidget {
     required this.onToggleBookmark,
     required this.isBookmarked,
     this.bookmarkListenable,
+    this.onOpenSettings,
   });
 
   final bool embedded;
@@ -37,13 +39,14 @@ class DiscoverSearchPage extends StatefulWidget {
   final Future<void> Function(TmdbMediaItem item) onToggleBookmark;
   final bool Function(TmdbMediaItem item) isBookmarked;
   final Listenable? bookmarkListenable;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<DiscoverSearchPage> createState() => _DiscoverSearchPageState();
 }
 
 class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
-  late final DiscoverSearchController _controller;
+  late DiscoverSearchController _controller;
   late final TextEditingController _textController;
 
   @override
@@ -54,10 +57,21 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
       ..addListener(() {
         if (mounted) setState(() {});
       });
+    TmdbCredentials.revision.addListener(_handleCredentialChange);
+  }
+
+  void _handleCredentialChange() {
+    if (!mounted) return;
+    final query = _textController.text;
+    _controller.dispose();
+    _controller = DiscoverSearchController(service: widget.tmdbService);
+    if (query.isNotEmpty) _controller.updateQuery(query);
+    setState(() {});
   }
 
   @override
   void dispose() {
+    TmdbCredentials.revision.removeListener(_handleCredentialChange);
     _controller.dispose();
     _textController.dispose();
     super.dispose();
@@ -167,6 +181,8 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
                 child: DiscoverEmptyState(
                   title: l.discoverTmdbNotConfigured,
                   subtitle: l.discoverTmdbNotConfiguredHint,
+                  actionLabel: l.settingsTitle,
+                  onAction: widget.onOpenSettings,
                 ),
               )
             else if (_controller.query.isEmpty)
@@ -346,10 +362,14 @@ class DiscoverEmptyState extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.actionLabel,
+    this.onAction,
   });
 
   final String title;
   final String subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -383,7 +403,7 @@ class DiscoverEmptyState extends StatelessWidget {
                 fontSize: 26,
                 fontWeight: DesignSystem.weightSemibold,
                 color: scheme.onSurface,
-                letterSpacing: -0.7,
+                letterSpacing: 0,
               ),
             ),
             const SizedBox(height: 10),
@@ -399,6 +419,14 @@ class DiscoverEmptyState extends StatelessWidget {
                 ),
               ),
             ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: onAction,
+                icon: const Icon(Icons.settings_outlined, size: 18),
+                label: Text(actionLabel!),
+              ),
+            ],
           ],
         ),
       ),

@@ -78,12 +78,10 @@ class _BovaTextFieldState extends State<BovaTextField> {
               fontSize: DesignSystem.textSm,
               fontWeight: DesignSystem.weightSemibold,
               color: scheme.onSurface,
-              letterSpacing: -0.1,
             ),
           ),
           const SizedBox(height: DesignSystem.space2),
         ],
-
         AnimatedContainer(
           duration: DesignSystem.durationFast,
           curve: DesignSystem.easeOutQuart,
@@ -114,7 +112,6 @@ class _BovaTextFieldState extends State<BovaTextField> {
             style: TextStyle(
               fontSize: DesignSystem.textBase,
               color: scheme.onSurface,
-              letterSpacing: -0.1,
             ),
             decoration: InputDecoration(
               hintText: widget.hint,
@@ -126,9 +123,8 @@ class _BovaTextFieldState extends State<BovaTextField> {
                   ? Icon(
                       widget.prefixIcon,
                       size: 20,
-                      color: _isFocused
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
+                      color:
+                          _isFocused ? scheme.primary : scheme.onSurfaceVariant,
                     )
                   : null,
               suffixIcon: widget.suffixIcon,
@@ -140,16 +136,13 @@ class _BovaTextFieldState extends State<BovaTextField> {
             ),
           ),
         ),
-
         if (widget.helperText != null || widget.errorText != null) ...[
           const SizedBox(height: DesignSystem.space1),
           Text(
             widget.errorText ?? widget.helperText!,
             style: TextStyle(
               fontSize: DesignSystem.textXs,
-              color: hasError
-                  ? scheme.error
-                  : scheme.onSurfaceVariant,
+              color: hasError ? scheme.error : scheme.onSurfaceVariant,
               letterSpacing: 0,
             ),
           ),

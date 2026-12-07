@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/design_system.dart';
 
 /// BovaPlayer 卡片组件
-/// 
+///
 /// 特点：
 /// - 微妙的阴影和圆角
 /// - 悬停时的流体动效
@@ -15,7 +15,7 @@ class BovaCard extends StatefulWidget {
   final bool showShadow;
   final double? width;
   final double? height;
-  
+
   const BovaCard({
     super.key,
     required this.child,
@@ -26,17 +26,16 @@ class BovaCard extends StatefulWidget {
     this.width,
     this.height,
   });
-  
+
   @override
   State<BovaCard> createState() => _BovaCardState();
 }
 
-class _BovaCardState extends State<BovaCard> with SingleTickerProviderStateMixin {
+class _BovaCardState extends State<BovaCard>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _elevationAnimation;
-  late Animation<double> _scaleAnimation;
-  bool _isHovered = false;
-  
+
   @override
   void initState() {
     super.initState();
@@ -44,34 +43,26 @@ class _BovaCardState extends State<BovaCard> with SingleTickerProviderStateMixin
       duration: DesignSystem.durationNormal,
       vsync: this,
     );
-    
+
     _elevationAnimation = Tween<double>(begin: 0, end: 1).animate(
       CurvedAnimation(parent: _controller, curve: DesignSystem.easeOutQuart),
     );
-    
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 1.02).animate(
-      CurvedAnimation(parent: _controller, curve: DesignSystem.easeOutQuart),
-    );
   }
-  
+
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
-  
+
   void _handleHoverEnter(PointerEvent event) {
-    if (widget.onTap != null) {
-      setState(() => _isHovered = true);
-      _controller.forward();
-    }
+    if (widget.onTap != null) _controller.forward();
   }
-  
+
   void _handleHoverExit(PointerEvent event) {
-    setState(() => _isHovered = false);
-    _controller.reverse();
+    if (widget.onTap != null) _controller.reverse();
   }
-  
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -80,40 +71,41 @@ class _BovaCardState extends State<BovaCard> with SingleTickerProviderStateMixin
     return MouseRegion(
       onEnter: _handleHoverEnter,
       onExit: _handleHoverExit,
-      cursor: widget.onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      cursor: widget.onTap != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, child) {
-            return Transform.scale(
-              scale: _scaleAnimation.value,
-              child: Container(
-                width: widget.width,
-                height: widget.height,
-                padding: widget.padding ?? const EdgeInsets.all(DesignSystem.space4),
-                decoration: BoxDecoration(
-                  color: widget.backgroundColor ?? scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-                  border: isDark
-                      ? Border.all(
-                          color: scheme.outlineVariant.withValues(alpha: 0.2),
-                        )
-                      : null,
-                  boxShadow: widget.showShadow && !isDark
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(
-                              0.04 + (_elevationAnimation.value * 0.04),
-                            ),
-                            blurRadius: 6 + (_elevationAnimation.value * 6),
-                            offset: Offset(0, 2 + (_elevationAnimation.value * 2)),
-                          ),
-                        ]
-                      : null,
+            return Container(
+              width: widget.width,
+              height: widget.height,
+              padding:
+                  widget.padding ?? const EdgeInsets.all(DesignSystem.space4),
+              decoration: BoxDecoration(
+                color: widget.backgroundColor ?? scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(
+                    alpha: isDark ? 0.2 : 0.12,
+                  ),
                 ),
-                child: widget.child,
+                boxShadow: widget.showShadow && !isDark
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(
+                            0.035 + (_elevationAnimation.value * 0.025),
+                          ),
+                          blurRadius: 5 + (_elevationAnimation.value * 4),
+                          offset:
+                              Offset(0, 1 + (_elevationAnimation.value * 2)),
+                        ),
+                      ]
+                    : null,
               ),
+              child: widget.child,
             );
           },
         ),
@@ -130,7 +122,7 @@ class BovaMediaCard extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? badge;
   final double aspectRatio;
-  
+
   const BovaMediaCard({
     super.key,
     this.imageUrl,
@@ -140,7 +132,7 @@ class BovaMediaCard extends StatelessWidget {
     this.badge,
     this.aspectRatio = 16 / 9,
   });
-  
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -170,7 +162,6 @@ class BovaMediaCard extends StatelessWidget {
                     )
                   else
                     _buildPlaceholder(context),
-
                   Positioned(
                     left: 0,
                     right: 0,
@@ -189,7 +180,6 @@ class BovaMediaCard extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   if (badge != null)
                     Positioned(
                       top: DesignSystem.space2,
@@ -212,7 +202,6 @@ class BovaMediaCard extends StatelessWidget {
                     fontSize: DesignSystem.textBase,
                     fontWeight: DesignSystem.weightSemibold,
                     color: scheme.onSurface,
-                    letterSpacing: -0.2,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -224,7 +213,6 @@ class BovaMediaCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: DesignSystem.textSm,
                       color: scheme.onSurfaceVariant,
-                      letterSpacing: -0.1,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

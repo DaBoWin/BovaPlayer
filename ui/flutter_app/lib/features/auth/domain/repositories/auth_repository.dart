@@ -17,9 +17,6 @@ abstract class AuthRepository {
     required String password,
   });
 
-  /// GitHub OAuth 登录
-  Future<User> loginWithGitHub();
-
   /// 登出
   Future<void> logout();
 

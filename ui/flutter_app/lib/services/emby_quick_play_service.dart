@@ -5,15 +5,15 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/media_library/models/media_source.dart';
+import '../features/media_library/services/emby_connection_service.dart';
 import '../player_window/desktop_player_window.dart';
 
 class EmbyQuickPlayException implements Exception {
-  const EmbyQuickPlayException(this.message);
-
+  const EmbyQuickPlayException(this.message, {this.code});
   final String message;
-
+  final String? code;
   @override
-  String toString() => message;
+  String toString() => code != null ? '$message ($code)' : message;
 }
 
 class EmbyQuickPlayService {
@@ -66,7 +66,11 @@ class EmbyQuickPlayService {
       url: playbackUrl,
       title: title,
       httpHeaders: _buildPlaybackHeaders(session.accessToken),
-      subtitles: _extractSubtitles(playableItem, session),
+      subtitles: _extractSubtitles(
+        playableItem,
+        session,
+        playbackInfo: playbackInfo,
+      ),
       itemId: playableItemId,
       serverUrl: session.serverUrl,
       accessToken: session.accessToken,
@@ -77,63 +81,43 @@ class EmbyQuickPlayService {
   }
 
   Future<_EmbySession> _resolveSession(MediaSource source) async {
-    if ((source.accessToken?.isNotEmpty ?? false) &&
-        (source.userId?.isNotEmpty ?? false)) {
-      return _EmbySession(
-        serverUrl: _normalizeServerUrl(source.url),
+    final service = EmbyConnectionService(client: _client);
+    try {
+      final session = await service.connect(
+        url: source.url,
         username: source.username,
         password: source.password,
-        accessToken: source.accessToken!,
-        userId: source.userId!,
+        accessToken: source.accessToken,
+        userId: source.userId,
       );
+      return _EmbySession(
+        serverUrl: session.baseUrl,
+        username: source.username,
+        password: source.password,
+        accessToken: session.accessToken,
+        userId: session.userId,
+      );
+    } on EmbyConnectionException catch (e) {
+      throw EmbyQuickPlayException('Emby 认证失败: ${e.code}', code: e.code);
+    } finally {
+      service.dispose();
     }
+  }
 
-    final response = await _client
-        .post(
-          Uri.parse('${source.url}/emby/Users/AuthenticateByName'),
-          headers: const {
-            'X-Emby-Authorization':
-                'MediaBrowser Client="BovaPlayer", Device="Flutter", DeviceId="bova-flutter", Version="1.0.0"',
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({
-            'Username': source.username,
-            'Pw': source.password,
-          }),
-        )
-        .timeout(const Duration(seconds: 10));
-
-    if (response.statusCode != 200) {
-      throw EmbyQuickPlayException('Emby 认证失败: ${response.statusCode}');
-    }
-
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final accessToken = data['AccessToken']?.toString();
-    final userId = (data['User'] as Map<String, dynamic>?)?['Id']?.toString();
-    if (accessToken == null ||
-        accessToken.isEmpty ||
-        userId == null ||
-        userId.isEmpty) {
-      throw const EmbyQuickPlayException('Emby 认证结果缺少访问凭据');
-    }
-
-    return _EmbySession(
-      serverUrl: _normalizeServerUrl(source.url),
-      username: source.username,
-      password: source.password,
-      accessToken: accessToken,
-      userId: userId,
-    );
+  String _embyApiPrefix(String serverUrl) {
+    final trimmed = serverUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    return trimmed.toLowerCase().endsWith('/emby') ? trimmed : '$trimmed/emby';
   }
 
   Future<Map<String, dynamic>> _fetchItemDetails(
     _EmbySession session,
     String itemId,
   ) async {
+    final embyBase = _embyApiPrefix(session.serverUrl);
     final response = await _client
         .get(
           Uri.parse(
-            '${session.serverUrl}/emby/Users/${session.userId}/Items/$itemId'
+            '$embyBase/Users/${session.userId}/Items/$itemId'
             '?Fields=ProductionYear,MediaStreams,ParentIndexNumber,IndexNumber,SeriesName',
           ),
           headers: _headers(session.accessToken),
@@ -173,8 +157,9 @@ class EmbyQuickPlayService {
     _EmbySession session,
     String seriesId,
   ) async {
+    final embyBase = _embyApiPrefix(session.serverUrl);
     final uri = Uri.parse(
-      '${session.serverUrl}/emby/Shows/$seriesId/Episodes'
+      '$embyBase/Shows/$seriesId/Episodes'
       '?UserId=${session.userId}'
       '&Fields=ProductionYear,MediaStreams,ParentIndexNumber,IndexNumber,SeriesName'
       '&IsMissing=false'
@@ -207,8 +192,9 @@ class EmbyQuickPlayService {
     String itemId, {
     int? startTimeTicks,
   }) async {
+    final embyBase = _embyApiPrefix(session.serverUrl);
     final playbackInfoUri = Uri.parse(
-      '${session.serverUrl}/emby/Items/$itemId/PlaybackInfo'
+      '$embyBase/Items/$itemId/PlaybackInfo'
       '?UserId=${session.userId}&api_key=${session.accessToken}',
     );
     final headers = {
@@ -291,25 +277,29 @@ class EmbyQuickPlayService {
     String itemId, {
     int? startTimeTicks,
   }) {
+    final baseUrl = session.serverUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    final embyBase = _embyApiPrefix(baseUrl);
+    String joinRelative(String rel) {
+      if (rel.startsWith('http')) return rel;
+      if (baseUrl.toLowerCase().endsWith('/emby') &&
+          rel.toLowerCase().startsWith('/emby/')) {
+        return '${baseUrl.substring(0, baseUrl.length - 5)}$rel';
+      }
+      return '$baseUrl${rel.startsWith('/') ? '' : '/'}$rel';
+    }
+
     final mediaSources = playbackInfo['MediaSources'];
     if (mediaSources is List && mediaSources.isNotEmpty) {
       final mediaSource = Map<String, dynamic>.from(
         mediaSources.first as Map,
       );
       final mediaSourceId = mediaSource['Id']?.toString();
-      final extStartTime =
-          startTimeTicks == null ? '' : '&StartTimeTicks=$startTimeTicks';
 
       final directStreamUrl = mediaSource['DirectStreamUrl']?.toString();
       if (directStreamUrl != null && directStreamUrl.isNotEmpty) {
-        var url = directStreamUrl.startsWith('http')
-            ? directStreamUrl
-            : '${session.serverUrl}$directStreamUrl';
+        var url = joinRelative(directStreamUrl);
         if (url.contains('Static=true')) {
           url = url.replaceAll('Static=true', 'Static=false');
-        }
-        if (startTimeTicks != null && !url.contains('StartTimeTicks=')) {
-          url += extStartTime;
         }
         return url;
       }
@@ -318,9 +308,7 @@ class EmbyQuickPlayService {
       if (mediaSource['SupportsTranscoding'] == true &&
           transcodingUrl != null &&
           transcodingUrl.isNotEmpty) {
-        return transcodingUrl.startsWith('http')
-            ? transcodingUrl
-            : '${session.serverUrl}$transcodingUrl';
+        return joinRelative(transcodingUrl);
       }
 
       final path = mediaSource['Path']?.toString();
@@ -331,30 +319,37 @@ class EmbyQuickPlayService {
       if (mediaSource['SupportsDirectPlay'] == true &&
           mediaSourceId != null &&
           mediaSourceId.isNotEmpty) {
-        return '${session.serverUrl}/emby/Videos/$itemId/stream'
+        return '$embyBase/Videos/$itemId/stream'
             '?MediaSourceId=$mediaSourceId&Static=false'
-            '&api_key=${session.accessToken}$extStartTime';
+            '&api_key=${session.accessToken}';
       }
 
       if (mediaSource['SupportsDirectStream'] == true &&
           mediaSourceId != null &&
           mediaSourceId.isNotEmpty) {
         final container = mediaSource['Container']?.toString() ?? 'mkv';
-        return '${session.serverUrl}/emby/Videos/$itemId/stream.$container'
+        return '$embyBase/Videos/$itemId/stream.$container'
             '?MediaSourceId=$mediaSourceId'
-            '&api_key=${session.accessToken}$extStartTime';
+            '&api_key=${session.accessToken}';
       }
     }
 
-    return '${session.serverUrl}/emby/Videos/$itemId/stream'
+    return '$embyBase/Videos/$itemId/stream'
         '?api_key=${session.accessToken}';
   }
 
   List<Map<String, String>> _extractSubtitles(
     Map<String, dynamic> item,
-    _EmbySession session,
-  ) {
-    final mediaStreams = item['MediaStreams'];
+    _EmbySession session, {
+    Map<String, dynamic> playbackInfo = const {},
+  }) {
+    final mediaSources = playbackInfo['MediaSources'];
+    final firstSource = mediaSources is List && mediaSources.isNotEmpty
+        ? mediaSources.first as Map?
+        : null;
+    final mediaSourceId = firstSource?['Id']?.toString();
+    final mediaStreams =
+        firstSource?['MediaStreams'] ?? item['MediaStreams'];
     if (mediaStreams is! List) {
       return const [];
     }
@@ -364,9 +359,19 @@ class EmbyQuickPlayService {
       return const [];
     }
 
+    final effectiveSourceId =
+        (mediaSourceId != null && mediaSourceId.isNotEmpty)
+            ? mediaSourceId
+            : itemId;
+    final baseUrl = session.serverUrl.replaceFirst(RegExp(r'/+$'), '');
+    final embyBase = baseUrl.endsWith('/emby') ? baseUrl : '$baseUrl/emby';
+
     final subtitles = <Map<String, String>>[];
     for (final stream in mediaStreams) {
       if (stream is! Map || stream['Type'] != 'Subtitle') {
+        continue;
+      }
+      if (stream['IsExternal'] != true) {
         continue;
       }
 
@@ -379,17 +384,27 @@ class EmbyQuickPlayService {
           stream['DisplayLanguage']?.toString() ??
           'Unknown';
       final title = stream['DisplayTitle']?.toString() ?? language;
-      final isExternal = stream['IsExternal'] as bool? ?? false;
-      String? subtitleUrl;
+      final deliveryUrl = stream['DeliveryUrl']?.toString();
+      String subtitleUrl;
 
-      if (isExternal && stream['DeliveryUrl'] != null) {
-        subtitleUrl = stream['DeliveryUrl'].toString();
-        if (!subtitleUrl.startsWith('http')) {
-          subtitleUrl = '${session.serverUrl}$subtitleUrl';
+      if (deliveryUrl != null && deliveryUrl.isNotEmpty) {
+        if (deliveryUrl.startsWith('http')) {
+          subtitleUrl = deliveryUrl;
+        } else if (baseUrl.endsWith('/emby') &&
+            deliveryUrl.startsWith('/emby/')) {
+          subtitleUrl =
+              '${baseUrl.substring(0, baseUrl.length - 5)}$deliveryUrl';
+        } else {
+          subtitleUrl =
+              '$baseUrl${deliveryUrl.startsWith('/') ? '' : '/'}$deliveryUrl';
+        }
+        if (!subtitleUrl.contains('api_key=')) {
+          subtitleUrl +=
+              '${subtitleUrl.contains('?') ? '&' : '?'}api_key=${session.accessToken}';
         }
       } else {
         subtitleUrl =
-            '${session.serverUrl}/Videos/$itemId/$itemId/Subtitles/$index/Stream.srt'
+            '$embyBase/Videos/$itemId/$effectiveSourceId/Subtitles/$index/Stream.srt'
             '?api_key=${session.accessToken}';
       }
 
@@ -452,15 +467,6 @@ class EmbyQuickPlayService {
             'MediaBrowser Client="BovaPlayer", Device="Flutter", DeviceId="bova-flutter", Version="1.0.0", Token="$accessToken"',
       };
 
-  String _normalizeServerUrl(String url) {
-    var normalized = url.trim();
-    if (url.contains(':443')) {
-      normalized = url.replaceAll(':443', '');
-    }
-    return normalized.endsWith('/')
-        ? normalized.substring(0, normalized.length - 1)
-        : normalized;
-  }
 }
 
 class _EmbySession {

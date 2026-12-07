@@ -35,9 +35,15 @@ class _DiscoverPosterCardState extends State<DiscoverPosterCard> {
 
   @override
   Widget build(BuildContext context) {
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final mediaLabel = switch (widget.item.mediaType) {
+      'tv' => isZh ? '剧集' : 'Series',
+      'movie' => isZh ? '电影' : 'Movie',
+      _ => widget.item.mediaLabel,
+    };
     final metaParts = <String>[
       if (widget.item.year.isNotEmpty) widget.item.year,
-      widget.item.mediaLabel,
+      mediaLabel,
     ];
 
     return LayoutBuilder(
@@ -154,7 +160,7 @@ class _DiscoverPosterCardState extends State<DiscoverPosterCard> {
                       fontSize: DesignSystem.textLg,
                       fontWeight: DesignSystem.weightSemibold,
                       color: Theme.of(context).colorScheme.onSurface,
-                      letterSpacing: -0.4,
+                      letterSpacing: 0,
                       height: 1.05,
                     ),
                   ),

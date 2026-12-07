@@ -616,7 +616,7 @@ abstract class S {
   /// No description provided for @discoverTmdbCredentialsHint.
   ///
   /// In en, this message translates to:
-  /// **'Add `TMDB_READ_ACCESS_TOKEN` or `TMDB_API_KEY` to `ui/flutter_app/.env` to load live posters, trending picks and featured backdrops.'**
+  /// **'Add your Read Access Token or API Key under Settings → TMDB Credentials to load posters, trending titles and featured art.'**
   String get discoverTmdbCredentialsHint;
 
   /// No description provided for @discoverSearchResultsFor.
@@ -664,7 +664,7 @@ abstract class S {
   /// No description provided for @discoverTmdbNotConfiguredHint.
   ///
   /// In en, this message translates to:
-  /// **'Add your TMDB token first to use search.'**
+  /// **'Add a Read Access Token or API Key under Settings → TMDB Credentials to search.'**
   String get discoverTmdbNotConfiguredHint;
 
   /// No description provided for @discoverStartSearching.
@@ -834,6 +834,102 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Back to media library'**
   String get embyBackToLibrary;
+
+  /// No description provided for @embyConnectConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to {server}'**
+  String embyConnectConnecting(String server);
+
+  /// No description provided for @embyConnectFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect to {server}'**
+  String embyConnectFailedTitle(String server);
+
+  /// No description provided for @embyConnectLoadingLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected. Loading your library…'**
+  String get embyConnectLoadingLibrary;
+
+  /// No description provided for @embyConnectWaitingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the server. You can return to your media library at any time.'**
+  String get embyConnectWaitingHint;
+
+  /// No description provided for @embyConnectTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not respond in time. Check your network, proxy or VPN and server status, then retry.'**
+  String get embyConnectTimeout;
+
+  /// No description provided for @embyConnectNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach the server. Check the address, network and proxy or VPN settings.'**
+  String get embyConnectNetwork;
+
+  /// No description provided for @embyConnectTls.
+  ///
+  /// In en, this message translates to:
+  /// **'A secure connection could not be established. Check the server certificate and system clock.'**
+  String get embyConnectTls;
+
+  /// No description provided for @embyConnectInvalidUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid server address. Enter a complete HTTP or HTTPS address.'**
+  String get embyConnectInvalidUrl;
+
+  /// No description provided for @embyConnectInvalidCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected the username or password. Go back to edit the source credentials, then retry.'**
+  String get embyConnectInvalidCredentials;
+
+  /// No description provided for @embyConnectForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Access was denied (403). Check account permissions and server access restrictions.'**
+  String get embyConnectForbidden;
+
+  /// No description provided for @embyConnectNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Emby/Jellyfin API not found (404). Check whether the server address needs an access subpath.'**
+  String get embyConnectNotFound;
+
+  /// No description provided for @embyConnectBadResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned unrecognized data. Check that the address points to an Emby/Jellyfin service.'**
+  String get embyConnectBadResponse;
+
+  /// No description provided for @embyConnectServerError.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned HTTP {code}. The service or reverse proxy may be unavailable. Retry later; this does not mean the password is wrong.'**
+  String embyConnectServerError(int code);
+
+  /// No description provided for @embyConnectHttpError.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned HTTP {code}. Check the server configuration and retry.'**
+  String embyConnectHttpError(int code);
+
+  /// No description provided for @embyConnectUnexpected.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection did not complete. Retry and check the server address and network if it fails again.'**
+  String get embyConnectUnexpected;
+
+  /// No description provided for @embyConnectPartialContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected, but some content could not be loaded: {reason}'**
+  String embyConnectPartialContent(String reason);
 
   /// No description provided for @embyRefresh.
   ///
@@ -1410,6 +1506,36 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Login failed, check server address and credentials'**
   String get mediaSourceLoginFailed;
+
+  /// No description provided for @mediaSourceTestConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get mediaSourceTestConnection;
+
+  /// No description provided for @mediaSourceTestingConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing connection…'**
+  String get mediaSourceTestingConnection;
+
+  /// No description provided for @mediaSourceTestConnectionSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected and authenticated'**
+  String get mediaSourceTestConnectionSuccess;
+
+  /// No description provided for @mediaSourceTestConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection test failed: {reason}'**
+  String mediaSourceTestConnectionFailed(String reason);
+
+  /// No description provided for @mediaSourceSaveWithoutTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving does not require the server to be online. You can save now and test the connection later.'**
+  String get mediaSourceSaveWithoutTesting;
 
   /// No description provided for @mediaSourceAddSuccess.
   ///
@@ -2131,6 +2257,162 @@ abstract class S {
   /// **'Language'**
   String get settingsLanguage;
 
+  /// No description provided for @settingsTmdbTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB Credentials'**
+  String get settingsTmdbTitle;
+
+  /// No description provided for @settingsTmdbIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Posters, trending titles and featured art come from TMDB. Credentials are stored on this device separately for each signed-in account; leave both fields blank to use the app defaults.'**
+  String get settingsTmdbIntro;
+
+  /// No description provided for @settingsTmdbReadToken.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB Read Access Token (v4)'**
+  String get settingsTmdbReadToken;
+
+  /// No description provided for @settingsTmdbReadTokenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'eyJhbGciOi…'**
+  String get settingsTmdbReadTokenHint;
+
+  /// No description provided for @settingsTmdbApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB API Key (v3, optional)'**
+  String get settingsTmdbApiKey;
+
+  /// No description provided for @settingsTmdbApiKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter either credential; the token takes priority'**
+  String get settingsTmdbApiKeyHint;
+
+  /// No description provided for @settingsTmdbNoCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'No credentials available. The Discover page will show a setup prompt.'**
+  String get settingsTmdbNoCredentials;
+
+  /// No description provided for @settingsTmdbPersonalCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Using your personal credential {masked}'**
+  String settingsTmdbPersonalCredential(String masked);
+
+  /// No description provided for @settingsTmdbDefaultCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Using the app default credential'**
+  String get settingsTmdbDefaultCredential;
+
+  /// No description provided for @settingsTmdbSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. Discover will use the new credential immediately.'**
+  String get settingsTmdbSaved;
+
+  /// No description provided for @settingsTmdbClearedWithFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal credential cleared. Using the app default instead.'**
+  String get settingsTmdbClearedWithFallback;
+
+  /// No description provided for @settingsTmdbCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared. No credential is currently available.'**
+  String get settingsTmdbCleared;
+
+  /// No description provided for @settingsTmdbSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Save failed: {error}'**
+  String settingsTmdbSaveFailed(String error);
+
+  /// No description provided for @settingsTmdbSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get settingsTmdbSaving;
+
+  /// No description provided for @settingsTmdbTestButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Test credentials'**
+  String get settingsTmdbTestButton;
+
+  /// No description provided for @settingsTmdbTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get settingsTmdbTesting;
+
+  /// No description provided for @settingsTmdbTestSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials verified'**
+  String get settingsTmdbTestSuccess;
+
+  /// No description provided for @settingsTmdbTestMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a token or API key first'**
+  String get settingsTmdbTestMissing;
+
+  /// No description provided for @settingsTmdbTestInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Credential is invalid or lacks TMDB API access'**
+  String get settingsTmdbTestInvalid;
+
+  /// No description provided for @settingsTmdbTestUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB is temporarily unavailable. Try again later.'**
+  String get settingsTmdbTestUnavailable;
+
+  /// No description provided for @settingsTmdbTestNetworkError.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach TMDB. Check your network.'**
+  String get settingsTmdbTestNetworkError;
+
+  /// No description provided for @settingsTmdbTestHttpError.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB returned an error (HTTP {code})'**
+  String settingsTmdbTestHttpError(String code);
+
+  /// No description provided for @settingsTmdbTestUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Credential test failed: {reason}'**
+  String settingsTmdbTestUnknown(String reason);
+
+  /// No description provided for @settingsTmdbSaveButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Save credential'**
+  String get settingsTmdbSaveButton;
+
+  /// No description provided for @settingsTmdbClearButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get settingsTmdbClearButton;
+
+  /// No description provided for @settingsTmdbSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials are stored on this device. TMDB keys are app-level public credentials sent with requests; never enter database or server secrets here.'**
+  String get settingsTmdbSecurity;
+
   /// No description provided for @settingsTheme.
   ///
   /// In en, this message translates to:
@@ -2166,6 +2448,138 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Appearance'**
   String get settingsAppearance;
+
+  /// No description provided for @settingsPlaybackAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback & audio'**
+  String get settingsPlaybackAudio;
+
+  /// No description provided for @settingsPlaybackAudioTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware decoding, loudness and equalizer'**
+  String get settingsPlaybackAudioTitle;
+
+  /// No description provided for @settingsPlaybackAudioSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure GPU decoding, 10-band EQ and audio output'**
+  String get settingsPlaybackAudioSubtitle;
+
+  /// No description provided for @settingsThemeSweetiePro.
+  ///
+  /// In en, this message translates to:
+  /// **'Sweetie Pro'**
+  String get settingsThemeSweetiePro;
+
+  /// No description provided for @settingsProThemeLockedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This theme is available to Pro or Lifetime members. Upgrade to use {theme}.'**
+  String settingsProThemeLockedMessage(String theme);
+
+  /// No description provided for @settingsViewPlans.
+  ///
+  /// In en, this message translates to:
+  /// **'View membership plans'**
+  String get settingsViewPlans;
+
+  /// No description provided for @indexedLibraryEntryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Indexed library'**
+  String get indexedLibraryEntryTitle;
+
+  /// No description provided for @indexedLibraryEntrySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan, browse by title and play directly'**
+  String get indexedLibraryEntrySubtitle;
+
+  /// No description provided for @indexedLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Indexed library'**
+  String get indexedLibraryTitle;
+
+  /// No description provided for @indexedLibrarySearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search titles or paths'**
+  String get indexedLibrarySearchHint;
+
+  /// No description provided for @indexedLibraryScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan'**
+  String get indexedLibraryScan;
+
+  /// No description provided for @indexedLibraryScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning'**
+  String get indexedLibraryScanning;
+
+  /// No description provided for @indexedLibraryCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items'**
+  String indexedLibraryCount(int count);
+
+  /// No description provided for @indexedLibraryAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get indexedLibraryAll;
+
+  /// No description provided for @indexedLibraryMatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched'**
+  String get indexedLibraryMatched;
+
+  /// No description provided for @indexedLibraryPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending metadata'**
+  String get indexedLibraryPending;
+
+  /// No description provided for @indexedLibraryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Library is empty'**
+  String get indexedLibraryEmpty;
+
+  /// No description provided for @indexedLibraryEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a source, then scan to build your index'**
+  String get indexedLibraryEmptyHint;
+
+  /// No description provided for @indexedLibraryBackToSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sources'**
+  String get indexedLibraryBackToSources;
+
+  /// No description provided for @indexedLibraryRust.
+  ///
+  /// In en, this message translates to:
+  /// **'Rust index'**
+  String get indexedLibraryRust;
+
+  /// No description provided for @indexedLibraryRustUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Rust unavailable'**
+  String get indexedLibraryRustUnavailable;
+
+  /// No description provided for @indexedLibraryPendingMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata pending'**
+  String get indexedLibraryPendingMetadata;
 
   /// No description provided for @settingsLanguageEn.
   ///

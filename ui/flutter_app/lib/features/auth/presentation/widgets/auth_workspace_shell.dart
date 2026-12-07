@@ -6,8 +6,8 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../../../core/theme/design_system.dart';
 
-const Color authWorkspaceAccent = Color(0xFFE11D48);
-const Color authWorkspaceAccentSoft = Color(0xFFFCE7F3);
+const Color authWorkspaceAccent = DesignSystem.brandPrimary;
+const Color authWorkspaceAccentSoft = DesignSystem.brandPrimaryLight;
 const Color authWorkspaceCanvas = Color(0xFFF1F3F6);
 const Color authWorkspacePanel = Colors.white;
 const Color authWorkspacePanelBorder = Color(0xFFE7EAF0);
@@ -59,8 +59,7 @@ class AuthWorkspaceScaffold extends StatelessWidget {
           : null,
       body: Column(
         children: [
-          if (isDesktop)
-            _AuthDesktopWindowBar(showBackButton: showBackButton),
+          if (isDesktop) _AuthDesktopWindowBar(showBackButton: showBackButton),
           Expanded(
             child: Stack(
               children: [
@@ -203,6 +202,10 @@ class _AuthDesktopWindowBarState extends State<_AuthDesktopWindowBar>
 
   @override
   Widget build(BuildContext context) {
+    final isMacOS = !kIsWeb && Platform.isMacOS;
+    final showWindowControls =
+        !kIsWeb && (Platform.isWindows || Platform.isLinux);
+
     return Container(
       height: 54,
       decoration: const BoxDecoration(
@@ -221,7 +224,10 @@ class _AuthDesktopWindowBarState extends State<_AuthDesktopWindowBar>
               },
               onDoubleTap: _toggleMaximize,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.only(
+                  left: isMacOS ? 76 : 16,
+                  right: 16,
+                ),
                 child: Row(
                   children: [
                     if (widget.showBackButton)
@@ -249,8 +255,10 @@ class _AuthDesktopWindowBarState extends State<_AuthDesktopWindowBar>
               ),
             ),
           ),
-          const _AuthDesktopWindowControls(),
-          const SizedBox(width: 8),
+          if (showWindowControls) ...[
+            const _AuthDesktopWindowControls(),
+            const SizedBox(width: 8),
+          ],
         ],
       ),
     );
@@ -395,11 +403,14 @@ class AuthWorkspaceFooterLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: DesignSystem.space1,
       children: [
         Text(
           label,
+          textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: DesignSystem.textSm,
             color: DesignSystem.neutral600,
@@ -517,7 +528,7 @@ class _HeroPanel extends StatelessWidget {
                           fontSize: 34,
                           fontWeight: DesignSystem.weightBold,
                           color: DesignSystem.neutral900,
-                          letterSpacing: -1.0,
+                          letterSpacing: 0,
                           height: 1.0,
                         ),
                       ),
@@ -543,7 +554,7 @@ class _HeroPanel extends StatelessWidget {
                     fontSize: 34,
                     fontWeight: DesignSystem.weightBold,
                     color: DesignSystem.neutral900,
-                    letterSpacing: -1.0,
+                    letterSpacing: 0,
                     height: 1.0,
                   ),
                 ),

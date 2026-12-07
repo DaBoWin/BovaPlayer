@@ -9,7 +9,7 @@ import jcifs.config.PropertyConfiguration
 import jcifs.context.BaseContext
 import jcifs.smb.NtlmPasswordAuthenticator
 import jcifs.smb.SmbFile
-import java.io.ByteArrayOutputStream
+import jcifs.smb.SmbRandomAccessFile
 import java.util.Properties
 import java.util.concurrent.Executors
 
@@ -240,38 +240,40 @@ class SMBHandler {
                 }
                 
                 val totalSize = file.length()
-                
-                // 读取文件内容
-                val inputStream = file.openInputStream()
-                val data = if (start != null || end != null) {
-                    // 读取指定范围
-                    val startPos = start ?: 0L
-                    val endPos = end ?: (totalSize - 1)
-                    val length = (endPos - startPos + 1).toInt()
-                    
-                    inputStream.skip(startPos)
-                    val buffer = ByteArray(length)
-                    var totalRead = 0
-                    while (totalRead < length) {
-                        val read = inputStream.read(buffer, totalRead, length - totalRead)
-                        if (read == -1) break
-                        totalRead += read
+                if (totalSize <= 0L) {
+                    mainHandler.post {
+                        result.success(mapOf(
+                            "data" to ByteArray(0),
+                            "totalSize" to 0L
+                        ))
                     }
-                    buffer.copyOf(totalRead)
-                } else {
-                    // 读取整个文件
-                    val outputStream = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    var bytesRead: Int
-                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                        outputStream.write(buffer, 0, bytesRead)
-                    }
-                    outputStream.toByteArray()
+                    return@execute
                 }
-                
-                inputStream.close()
-                
-                Log.d(TAG, "读取文件成功: ${data.size} 字节 / $totalSize 总大小")
+
+                // 强制使用 64 位 Long 计算并限制单次最大 2MB 分片，杜绝 >2GB .toInt() 溢出及整文件 OOM
+                val maxChunkBytes = 2L * 1024L * 1024L
+                val startPos = (start ?: 0L).coerceIn(0L, totalSize - 1L)
+                val requestedEnd = end ?: (startPos + maxChunkBytes - 1L)
+                val endPos = minOf(requestedEnd, startPos + maxChunkBytes - 1L, totalSize - 1L)
+                val length = (endPos - startPos + 1L).coerceAtLeast(0L).toInt()
+
+                val data = if (length == 0) {
+                    ByteArray(0)
+                } else {
+                    SmbRandomAccessFile(file, "r").use { raf ->
+                        raf.seek(startPos)
+                        val buffer = ByteArray(length)
+                        var totalRead = 0
+                        while (totalRead < length) {
+                            val read = raf.read(buffer, totalRead, length - totalRead)
+                            if (read <= 0) break
+                            totalRead += read
+                        }
+                        if (totalRead == length) buffer else buffer.copyOf(totalRead)
+                    }
+                }
+
+                Log.d(TAG, "读取文件成功: ${data.size} 字节 (offset=$startPos) / $totalSize 总大小")
                 
                 mainHandler.post {
                     result.success(mapOf(

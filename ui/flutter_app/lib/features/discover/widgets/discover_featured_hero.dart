@@ -77,9 +77,15 @@ class DiscoverFeaturedHero extends StatelessWidget {
                 : DesignSystem.textBase;
         final overviewLineHeight = isCompact ? 1.45 : 1.6;
         final primaryLabel = isCompact ? l.discoverOpen : l.discoverExplore;
+        final isZh = Localizations.localeOf(context).languageCode == 'zh';
+        final mediaLabel = switch (item.mediaType) {
+          'tv' => isZh ? '剧集' : 'Series',
+          'movie' => isZh ? '电影' : 'Movie',
+          _ => item.mediaLabel,
+        };
         final meta = <String>[
           if (item.year.isNotEmpty) item.year,
-          item.mediaLabel,
+          mediaLabel,
           if (item.voteAverage > 0) '★ ${item.voteAverage.toStringAsFixed(1)}',
         ].join('   ');
 
@@ -354,7 +360,7 @@ class _HeroFallback extends StatelessWidget {
               color: Colors.white,
               fontSize: 48,
               fontWeight: FontWeight.w800,
-              letterSpacing: -1.5,
+              letterSpacing: 0,
             ),
           ),
         ),

@@ -3,13 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// 播放器配置管理
 class PlayerConfig {
   static const String _keyHardwareDecode = 'hardware_decode';
+  static const String _keyPreferMdk = 'prefer_mdk';
   static const String _keyLoudnessNorm = 'loudness_norm';
   static const String _keyEqEnabled = 'eq_enabled';
   static const String _keyEqPreset = 'eq_preset';
   static const String _keyAudioChannels = 'audio_channels';
-  
-  // 硬件解码
+
+  // 硬件解码 & 引擎策略
   bool hardwareDecodeEnabled = true;
+  bool preferMdk = false;
   
   // 音频增强
   bool loudnessNormEnabled = false;
@@ -27,35 +29,43 @@ class PlayerConfig {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     hardwareDecodeEnabled = prefs.getBool(_keyHardwareDecode) ?? true;
+    preferMdk = prefs.getBool(_keyPreferMdk) ?? false;
     loudnessNormEnabled = prefs.getBool(_keyLoudnessNorm) ?? false;
     eqEnabled = prefs.getBool(_keyEqEnabled) ?? false;
     eqPreset = prefs.getString(_keyEqPreset) ?? 'flat';
     audioChannels = prefs.getString(_keyAudioChannels) ?? 'auto';
-    
+
     // 加载 EQ 频段
     for (int i = 0; i < 10; i++) {
       eqBands[i] = prefs.getDouble('eq_band_$i') ?? 0.0;
     }
   }
-  
+
   /// 保存配置
   Future<void> save() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyHardwareDecode, hardwareDecodeEnabled);
+    await prefs.setBool(_keyPreferMdk, preferMdk);
     await prefs.setBool(_keyLoudnessNorm, loudnessNormEnabled);
     await prefs.setBool(_keyEqEnabled, eqEnabled);
     await prefs.setString(_keyEqPreset, eqPreset);
     await prefs.setString(_keyAudioChannels, audioChannels);
-    
+
     // 保存 EQ 频段
     for (int i = 0; i < 10; i++) {
       await prefs.setDouble('eq_band_$i', eqBands[i]);
     }
   }
-  
+
   /// 设置硬件解码
   Future<void> setHardwareDecode(bool enabled) async {
     hardwareDecodeEnabled = enabled;
+    await save();
+  }
+
+  /// 设置是否优先使用 MDK 播放器
+  Future<void> setPreferMdk(bool enabled) async {
+    preferMdk = enabled;
     await save();
   }
   
@@ -81,6 +91,64 @@ class PlayerConfig {
     await save();
   }
   
+  /// 是否开启了任意需要 FFmpeg/MPV 音频滤镜或声道控制的增强项
+  bool get hasActiveAudioFilters =>
+      loudnessNormEnabled ||
+      _activeEqFilter.isNotEmpty ||
+      audioChannels != 'auto';
+
+  String get _activeEqFilter {
+    if (!eqEnabled) return '';
+    return eqPreset != 'custom'
+        ? _getEqPresetFilter(eqPreset)
+        : _getCustomEqFilter();
+  }
+
+  /// 构建 MDK (`audio.avfilter`) 使用的 FFmpeg libavfilter 滤镜链。
+  /// 仅使用 libmdk 内置 FFmpeg 已编译支持的滤镜（loudnorm / equalizer / aformat）。
+  String buildMdkAudioFilter() {
+    final filters = <String>[];
+    if (loudnessNormEnabled) {
+      filters.add('loudnorm=I=-16:TP=-1.5:LRA=11');
+    }
+    final eq = _activeEqFilter;
+    if (eq.isNotEmpty) {
+      filters.add(eq);
+    }
+    final layout = _aformatChannelLayout(audioChannels);
+    if (layout.isNotEmpty) {
+      filters.add('aformat=channel_layouts=$layout');
+    }
+    return filters.join(',');
+  }
+
+  /// 构建 MPV (`af` 属性) 使用的音频滤镜链；声道配置由 `mpvAudioChannelsOption` 原生控制。
+  String buildMpvAudioFilter() {
+    final filters = <String>[];
+    if (loudnessNormEnabled) {
+      filters.add('lavfi=[loudnorm=I=-16:TP=-1.5:LRA=11]');
+    }
+    final eq = _activeEqFilter;
+    if (eq.isNotEmpty) {
+      filters.add('lavfi=[$eq]');
+    }
+    return filters.join(',');
+  }
+
+  /// 构建 MPV `audio-channels` 属性值。
+  String get mpvAudioChannelsOption {
+    switch (audioChannels) {
+      case 'stereo':
+        return 'stereo';
+      case '5.1':
+        return '5.1';
+      case '7.1':
+        return '7.1';
+      default:
+        return 'auto-safe';
+    }
+  }
+
   /// 获取 libmpv 配置参数
   Map<String, String> getMpvOptions() {
     final options = <String, String>{};
@@ -96,35 +164,12 @@ class PlayerConfig {
     // 音频解码器配置 - 添加 TrueHD 支持
     options['ad'] = 'lavc:libavcodec'; // 使用 libavcodec 音频解码器
     options['audio-spdif'] = 'ac3,eac3,dts,dts-hd,truehd'; // 支持的音频格式
-    
-    // 音频输出配置
-    options['ao'] = 'coreaudio'; // macOS 使用 CoreAudio
-    options['audio-channels'] = 'auto-safe'; // 自动检测声道
+    options['audio-channels'] = mpvAudioChannelsOption;
     
     // 音频滤镜链
-    final audioFilters = <String>[];
-    
-    // 响度归一化
-    if (loudnessNormEnabled) {
-      audioFilters.add('loudnorm=I=-16:TP=-1.5:LRA=11');
-    }
-    
-    // 均衡器
-    if (eqEnabled) {
-      if (eqPreset != 'custom') {
-        audioFilters.add(_getEqPresetFilter(eqPreset));
-      } else {
-        audioFilters.add(_getCustomEqFilter());
-      }
-    }
-    
-    // 声道映射
-    if (audioChannels != 'auto') {
-      audioFilters.add(_getChannelFilter(audioChannels));
-    }
-    
-    if (audioFilters.isNotEmpty) {
-      options['af'] = audioFilters.join(',');
+    final af = buildMpvAudioFilter();
+    if (af.isNotEmpty) {
+      options['af'] = af;
     }
     
     // 其他优化配置
@@ -230,15 +275,15 @@ class PlayerConfig {
     return filters.join(',');
   }
   
-  /// 获取声道滤镜
-  String _getChannelFilter(String channels) {
+  /// 获取 MDK aformat 声道布局
+  String _aformatChannelLayout(String channels) {
     switch (channels) {
       case 'stereo':
-        return 'pan=stereo|c0=c0|c1=c1';
+        return 'stereo';
       case '5.1':
-        return 'pan=5.1|c0=c0|c1=c1|c2=c2|c3=c3|c4=c4|c5=c5';
+        return '5.1';
       case '7.1':
-        return 'pan=7.1|c0=c0|c1=c1|c2=c2|c3=c3|c4=c4|c5=c5|c6=c6|c7=c7';
+        return '7.1';
       default:
         return '';
     }

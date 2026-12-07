@@ -133,8 +133,8 @@ GitHub Actions 会在 tag 推送后自动构建并打包发布。
 常规版本：
 
 ```bash
-git tag v0.6.0
-git push origin v0.6.0
+git tag -a v0.7.0 -m "BovaPlayer 0.7.0"
+git push --atomic origin main refs/tags/v0.7.0
 ```
 
 按平台过滤的 tag 规则见：
@@ -144,6 +144,7 @@ git push origin v0.6.0
 ## 文档导航
 
 - [开发说明](docs/development.md)
+- [macOS Debug 构建与启动](docs/macos-debug-build.md)
 - [设计系统](docs/design-system.md)
 - [问题排查](docs/troubleshooting.md)
 - [路线图](ROADMAP.md)

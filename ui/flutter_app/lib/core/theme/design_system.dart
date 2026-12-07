@@ -26,7 +26,12 @@ class DesignSystem {
   static const Color neutral100 = Color(0xFFF5F5F4);
   static const Color neutral50 = Color(0xFFFAFAF9);
 
-  /// 强调色 - 温暖的琥珀色（不是紫色/蓝色）
+  /// 品牌主色：玫红。状态色、媒体类型色仍在各自语义中使用。
+  static const Color brandPrimary = Color(0xFFE11D48);
+  static const Color brandPrimaryDark = Color(0xFFBE123C);
+  static const Color brandPrimaryLight = Color(0xFFFFE4EA);
+
+  /// 琥珀色保留给 Pro/Lifetime 等语义，不再作为全局交互色。
   static const Color accent900 = Color(0xFF78350F);
   static const Color accent800 = Color(0xFF92400E);
   static const Color accent700 = Color(0xFFB45309);
@@ -53,9 +58,15 @@ class DesignSystem {
 
   // ============== 排版系统 ==============
 
-  /// 字体家族（使用系统字体，但优化权重）
-  static const String fontFamily = 'SF Pro Display'; // iOS/macOS
-  static const String fontFamilyAndroid = 'Roboto'; // Android
+  /// 采用各平台原生 UI 字体，不下载远程字体，也不把某个平台字体强套到中文。
+  static String? get fontFamily {
+    if (kIsWeb) return 'Arial';
+    if (Platform.isMacOS || Platform.isIOS) return 'SF Pro Text';
+    if (Platform.isAndroid) return 'Roboto';
+    if (Platform.isWindows) return 'Segoe UI';
+    if (Platform.isLinux) return 'Noto Sans';
+    return null;
+  }
 
   /// 字体大小 - 使用 Type Scale
   static const double text3xl = 30.0; // 页面标题
@@ -95,11 +106,11 @@ class DesignSystem {
   // ============== 圆角系统 ==============
 
   static const double radiusXs = 4.0;
-  static const double radiusSm = 8.0;
-  static const double radiusMd = 12.0;
-  static const double radiusLg = 16.0;
-  static const double radiusXl = 20.0;
-  static const double radius2xl = 24.0;
+  static const double radiusSm = 6.0;
+  static const double radiusMd = 8.0;
+  static const double radiusLg = 10.0;
+  static const double radiusXl = 12.0;
+  static const double radius2xl = 16.0;
   static const double radiusFull = 9999.0;
 
   // ============== 阴影系统 ==============

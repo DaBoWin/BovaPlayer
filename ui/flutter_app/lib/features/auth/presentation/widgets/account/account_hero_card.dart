@@ -190,7 +190,7 @@ class _AccountHeroCardState extends State<AccountHeroCard> {
                                 fontSize: 30,
                                 fontWeight: DesignSystem.weightBold,
                                 color: c.textPrimary,
-                                letterSpacing: -0.8,
+                                letterSpacing: 0,
                                 height: 1.0,
                               ),
                             ),

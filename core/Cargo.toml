@@ -6,6 +6,7 @@ members = [
   "crates/bova-probe",
   "crates/bova-gui",
   "crates/bova-playback",
+  "crates/bova-library",
 ]
 resolver = "2"
 

@@ -75,23 +75,37 @@ flutter analyze
 Normal release flow:
 
 1. Commit the release-ready changes.
-2. Create or move a version tag like `v0.6.0`.
-3. Push `main` and the tag.
-4. GitHub Actions builds Windows, macOS and Android artifacts and publishes the release.
+2. Create a new annotated version tag like `v0.7.0` on that commit.
+3. Push `main` and that specific tag atomically.
+4. GitHub Actions validates the tag, builds the selected platforms, and publishes the release after every selected build succeeds.
 
-Platform filtering is controlled by the tag suffix rules already implemented in `.github/workflows/build.yml`.
+Published tags stay immutable. Use a new version for subsequent fixes instead of moving a released tag or using a force push. The workflow ignores ordinary branch pushes.
+
+| Tag | Builds |
+| --- | --- |
+| `v0.7.0` | Windows, macOS, Android |
+| `v0.7.0-macos` | macOS |
+| `v0.7.0-windows` | Windows |
+| `v0.7.0-android` | Android |
+| `v0.7.0-crossplatform` | Windows, macOS, Android; legacy compatibility |
+
+The tag supplies the application version; the Actions run number supplies the build number. Android reads both from Flutter instead of hardcoding its version. macOS rebuilds the universal Rust FFI library and runs Rust and playback regression tests; Android also runs the MPV Kotlin unit tests. A failed or canceled selected build prevents Release publication. Platform jobs skipped by a platform suffix are expected.
 
 Examples:
 
 ```bash
-git tag v0.6.0
-git push origin v0.6.0
+git add -A
+git commit -m "feat: release BovaPlayer 0.7.0"
+git tag -a v0.7.0 -m "BovaPlayer 0.7.0"
+git push --atomic origin main refs/tags/v0.7.0
 ```
 
 ```bash
-git tag v0.6.0-android
-git push origin v0.6.0-android
+git tag -a v0.7.0-android -m "BovaPlayer 0.7.0 for Android"
+git push --atomic origin main refs/tags/v0.7.0-android
 ```
+
+For a build without publishing a Release, open Actions → Build All Platforms → Run workflow and select `all`, `windows`, `macos`, or `android`.
 
 ## Useful Scripts
 

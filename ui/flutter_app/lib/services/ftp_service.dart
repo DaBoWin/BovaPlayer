@@ -53,8 +53,8 @@ class FTPService {
     try {
       print('[FTP] 列出目录: $path');
       
-      // 切换到目标目录
-      if (path.isNotEmpty && path != '/') {
+      // 切换到目标目录（包括返回根目录 '/'）
+      if (path.isNotEmpty) {
         await _ftpConnect!.changeDirectory(path);
       }
 
@@ -110,8 +110,13 @@ class FTPService {
       // 这里先实现简单版本，后续可以优化
       print('[FTP] 读取文件: $remotePath');
       
-      // 使用临时文件
-      final tempPath = '/tmp/${DateTime.now().millisecondsSinceEpoch}_${remotePath.split('/').last}';
+      // 使用跨平台系统临时目录而非硬编码 /tmp
+      final safeName = remotePath
+          .split('/')
+          .last
+          .replaceAll(RegExp(r'[^a-zA-Z0-9._\u4e00-\u9fa5-]'), '_');
+      final tempPath =
+          '${Directory.systemTemp.path}${Platform.pathSeparator}${DateTime.now().millisecondsSinceEpoch}_$safeName';
       await _ftpConnect!.downloadFileWithRetry(remotePath, File(tempPath));
       
       // 读取文件内容

@@ -67,26 +67,33 @@ class PlayerUtils {
 
   /// 显示继续播放对话框
   static Future<bool?> showResumeDialog(BuildContext context, Duration savedPosition) async {
+    final accent = Theme.of(context).colorScheme.primary;
     return showDialog<bool>(
       context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1F2937),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('继续播放', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+      barrierDismissible: true,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1F),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+        ),
+        title: const Text(
+          '继续播放',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        ),
         content: Text(
-          '上次播放到 ${formatDuration(savedPosition)}\n是否继续播放？',
-          style: const TextStyle(color: Colors.white70),
+          '上次播放到 ${formatDuration(savedPosition)}\n是否从上次位置继续播放？',
+          style: const TextStyle(color: Colors.white70, height: 1.5),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('从头开始', style: TextStyle(color: Colors.white70)),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1F2937),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: accent,
               foregroundColor: Colors.white,
             ),
             child: const Text('继续播放'),

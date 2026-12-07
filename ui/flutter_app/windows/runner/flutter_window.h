@@ -7,6 +7,7 @@
 
 #include <memory>
 
+#include "webox_js_runtime.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -31,6 +32,11 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_control_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      webox_js_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      network_speed_channel_;
+  std::unique_ptr<WeBoxJsRuntime> webox_js_runtime_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

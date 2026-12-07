@@ -59,6 +59,28 @@ class TmdbMediaItem {
     );
   }
 
+  TmdbMediaItem copyWith({
+    String? title,
+    String? overview,
+    String? posterPath,
+    String? backdropPath,
+  }) {
+    return TmdbMediaItem(
+      id: id,
+      mediaType: mediaType,
+      title: title ?? this.title,
+      originalTitle: originalTitle,
+      overview: overview ?? this.overview,
+      posterPath: posterPath ?? this.posterPath,
+      backdropPath: backdropPath ?? this.backdropPath,
+      releaseDate: releaseDate,
+      voteAverage: voteAverage,
+      voteCount: voteCount,
+      genreIds: genreIds,
+      popularity: popularity,
+    );
+  }
+
   String get year {
     final value = releaseDate;
     if (value == null || value.length < 4) return '';

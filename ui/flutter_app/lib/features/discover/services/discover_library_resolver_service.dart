@@ -222,8 +222,11 @@ class DiscoverLibraryResolverService {
     String searchTerm,
   ) async {
     final includeItemTypes = item.mediaType == 'tv' ? 'Series' : 'Movie';
+    final rawBase = source.url.trim().replaceFirst(RegExp(r'/+$'), '');
+    final embyBase =
+        rawBase.toLowerCase().endsWith('/emby') ? rawBase : '$rawBase/emby';
     final uri =
-        Uri.parse('${source.url}/emby/Users/${source.userId}/Items').replace(
+        Uri.parse('$embyBase/Users/${source.userId}/Items').replace(
       queryParameters: {
         'Recursive': 'true',
         'SearchTerm': searchTerm,

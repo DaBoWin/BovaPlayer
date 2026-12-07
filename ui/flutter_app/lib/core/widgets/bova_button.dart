@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/design_system.dart';
 
-const Color _bovaButtonAccent = Color(0xFFE11D48);
+const Color _bovaButtonAccent = DesignSystem.brandPrimary;
 
 /// BovaPlayer 按钮组件
 ///
@@ -177,13 +177,17 @@ class _BovaButtonState extends State<BovaButton>
                 ),
                 const SizedBox(width: DesignSystem.space2),
               ],
-              Text(
-                widget.text,
-                style: TextStyle(
-                  fontSize: fontSize,
-                  fontWeight: DesignSystem.weightSemibold,
-                  color: foregroundColor,
-                  letterSpacing: -0.2,
+              Flexible(
+                child: Text(
+                  widget.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    fontWeight: DesignSystem.weightSemibold,
+                    color: foregroundColor,
+                  ),
                 ),
               ),
             ],

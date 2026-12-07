@@ -294,7 +294,7 @@ class SEn extends S {
 
   @override
   String get discoverTmdbCredentialsHint =>
-      'Add `TMDB_READ_ACCESS_TOKEN` or `TMDB_API_KEY` to `ui/flutter_app/.env` to load live posters, trending picks and featured backdrops.';
+      'Add your Read Access Token or API Key under Settings → TMDB Credentials to load posters, trending titles and featured art.';
 
   @override
   String discoverSearchResultsFor(String query) {
@@ -322,7 +322,7 @@ class SEn extends S {
 
   @override
   String get discoverTmdbNotConfiguredHint =>
-      'Add your TMDB token first to use search.';
+      'Add a Read Access Token or API Key under Settings → TMDB Credentials to search.';
 
   @override
   String get discoverStartSearching => 'Start searching';
@@ -421,6 +421,74 @@ class SEn extends S {
 
   @override
   String get embyBackToLibrary => 'Back to media library';
+
+  @override
+  String embyConnectConnecting(String server) {
+    return 'Connecting to $server';
+  }
+
+  @override
+  String embyConnectFailedTitle(String server) {
+    return 'Cannot connect to $server';
+  }
+
+  @override
+  String get embyConnectLoadingLibrary => 'Connected. Loading your library…';
+
+  @override
+  String get embyConnectWaitingHint =>
+      'Waiting for the server. You can return to your media library at any time.';
+
+  @override
+  String get embyConnectTimeout =>
+      'The server did not respond in time. Check your network, proxy or VPN and server status, then retry.';
+
+  @override
+  String get embyConnectNetwork =>
+      'Cannot reach the server. Check the address, network and proxy or VPN settings.';
+
+  @override
+  String get embyConnectTls =>
+      'A secure connection could not be established. Check the server certificate and system clock.';
+
+  @override
+  String get embyConnectInvalidUrl =>
+      'Invalid server address. Enter a complete HTTP or HTTPS address.';
+
+  @override
+  String get embyConnectInvalidCredentials =>
+      'The server rejected the username or password. Go back to edit the source credentials, then retry.';
+
+  @override
+  String get embyConnectForbidden =>
+      'Access was denied (403). Check account permissions and server access restrictions.';
+
+  @override
+  String get embyConnectNotFound =>
+      'Emby/Jellyfin API not found (404). Check whether the server address needs an access subpath.';
+
+  @override
+  String get embyConnectBadResponse =>
+      'The server returned unrecognized data. Check that the address points to an Emby/Jellyfin service.';
+
+  @override
+  String embyConnectServerError(int code) {
+    return 'The server returned HTTP $code. The service or reverse proxy may be unavailable. Retry later; this does not mean the password is wrong.';
+  }
+
+  @override
+  String embyConnectHttpError(int code) {
+    return 'The server returned HTTP $code. Check the server configuration and retry.';
+  }
+
+  @override
+  String get embyConnectUnexpected =>
+      'The connection did not complete. Retry and check the server address and network if it fails again.';
+
+  @override
+  String embyConnectPartialContent(String reason) {
+    return 'Connected, but some content could not be loaded: $reason';
+  }
 
   @override
   String get embyRefresh => 'Refresh';
@@ -728,6 +796,24 @@ class SEn extends S {
   @override
   String get mediaSourceLoginFailed =>
       'Login failed, check server address and credentials';
+
+  @override
+  String get mediaSourceTestConnection => 'Test connection';
+
+  @override
+  String get mediaSourceTestingConnection => 'Testing connection…';
+
+  @override
+  String get mediaSourceTestConnectionSuccess => 'Connected and authenticated';
+
+  @override
+  String mediaSourceTestConnectionFailed(String reason) {
+    return 'Connection test failed: $reason';
+  }
+
+  @override
+  String get mediaSourceSaveWithoutTesting =>
+      'Saving does not require the server to be online. You can save now and test the connection later.';
 
   @override
   String get mediaSourceAddSuccess => 'Added successfully';
@@ -1124,6 +1210,103 @@ class SEn extends S {
   String get settingsLanguage => 'Language';
 
   @override
+  String get settingsTmdbTitle => 'TMDB Credentials';
+
+  @override
+  String get settingsTmdbIntro =>
+      'Posters, trending titles and featured art come from TMDB. Credentials are stored on this device separately for each signed-in account; leave both fields blank to use the app defaults.';
+
+  @override
+  String get settingsTmdbReadToken => 'TMDB Read Access Token (v4)';
+
+  @override
+  String get settingsTmdbReadTokenHint => 'eyJhbGciOi…';
+
+  @override
+  String get settingsTmdbApiKey => 'TMDB API Key (v3, optional)';
+
+  @override
+  String get settingsTmdbApiKeyHint =>
+      'Enter either credential; the token takes priority';
+
+  @override
+  String get settingsTmdbNoCredentials =>
+      'No credentials available. The Discover page will show a setup prompt.';
+
+  @override
+  String settingsTmdbPersonalCredential(String masked) {
+    return 'Using your personal credential $masked';
+  }
+
+  @override
+  String get settingsTmdbDefaultCredential =>
+      'Using the app default credential';
+
+  @override
+  String get settingsTmdbSaved =>
+      'Saved. Discover will use the new credential immediately.';
+
+  @override
+  String get settingsTmdbClearedWithFallback =>
+      'Personal credential cleared. Using the app default instead.';
+
+  @override
+  String get settingsTmdbCleared =>
+      'Cleared. No credential is currently available.';
+
+  @override
+  String settingsTmdbSaveFailed(String error) {
+    return 'Save failed: $error';
+  }
+
+  @override
+  String get settingsTmdbSaving => 'Saving…';
+
+  @override
+  String get settingsTmdbTestButton => 'Test credentials';
+
+  @override
+  String get settingsTmdbTesting => 'Testing…';
+
+  @override
+  String get settingsTmdbTestSuccess => 'Credentials verified';
+
+  @override
+  String get settingsTmdbTestMissing => 'Enter a token or API key first';
+
+  @override
+  String get settingsTmdbTestInvalid =>
+      'Credential is invalid or lacks TMDB API access';
+
+  @override
+  String get settingsTmdbTestUnavailable =>
+      'TMDB is temporarily unavailable. Try again later.';
+
+  @override
+  String get settingsTmdbTestNetworkError =>
+      'Cannot reach TMDB. Check your network.';
+
+  @override
+  String settingsTmdbTestHttpError(String code) {
+    return 'TMDB returned an error (HTTP $code)';
+  }
+
+  @override
+  String settingsTmdbTestUnknown(String reason) {
+    return 'Credential test failed: $reason';
+  }
+
+  @override
+  String get settingsTmdbSaveButton => 'Save credential';
+
+  @override
+  String get settingsTmdbClearButton => 'Clear';
+
+  @override
+  String get settingsTmdbSecurity =>
+      'Credentials are stored on this device. TMDB keys are app-level public credentials sent with requests; never enter database or server secrets here.';
+
+  @override
   String get settingsTheme => 'Theme';
 
   @override
@@ -1140,6 +1323,80 @@ class SEn extends S {
 
   @override
   String get settingsAppearance => 'Appearance';
+
+  @override
+  String get settingsPlaybackAudio => 'Playback & audio';
+
+  @override
+  String get settingsPlaybackAudioTitle =>
+      'Hardware decoding, loudness and equalizer';
+
+  @override
+  String get settingsPlaybackAudioSubtitle =>
+      'Configure GPU decoding, 10-band EQ and audio output';
+
+  @override
+  String get settingsThemeSweetiePro => 'Sweetie Pro';
+
+  @override
+  String settingsProThemeLockedMessage(String theme) {
+    return 'This theme is available to Pro or Lifetime members. Upgrade to use $theme.';
+  }
+
+  @override
+  String get settingsViewPlans => 'View membership plans';
+
+  @override
+  String get indexedLibraryEntryTitle => 'Indexed library';
+
+  @override
+  String get indexedLibraryEntrySubtitle =>
+      'Scan, browse by title and play directly';
+
+  @override
+  String get indexedLibraryTitle => 'Indexed library';
+
+  @override
+  String get indexedLibrarySearchHint => 'Search titles or paths';
+
+  @override
+  String get indexedLibraryScan => 'Scan';
+
+  @override
+  String get indexedLibraryScanning => 'Scanning';
+
+  @override
+  String indexedLibraryCount(int count) {
+    return '$count items';
+  }
+
+  @override
+  String get indexedLibraryAll => 'All';
+
+  @override
+  String get indexedLibraryMatched => 'Matched';
+
+  @override
+  String get indexedLibraryPending => 'Pending metadata';
+
+  @override
+  String get indexedLibraryEmpty => 'Library is empty';
+
+  @override
+  String get indexedLibraryEmptyHint =>
+      'Choose a source, then scan to build your index';
+
+  @override
+  String get indexedLibraryBackToSources => 'Back to sources';
+
+  @override
+  String get indexedLibraryRust => 'Rust index';
+
+  @override
+  String get indexedLibraryRustUnavailable => 'Rust unavailable';
+
+  @override
+  String get indexedLibraryPendingMetadata => 'Metadata pending';
 
   @override
   String get settingsLanguageEn => 'English';

@@ -1,5 +1,6 @@
 //! C ABI for BovaPlayer minimal core
 
+pub mod library_api;
 use libc::{c_char, c_int, c_longlong, c_void};
 use std::ffi::{CStr, CString};
 use std::sync::{Arc, Mutex};
@@ -244,9 +245,10 @@ fn process_video_frames(player_id: i64) {
     }
 }
 
-// 帧缓存
+// 帧缓存（仅在启用 mpv 特性时存在）
+#[cfg(feature = "mpv")]
 lazy_static::lazy_static! {
-    static ref FRAME_CACHE: Arc<Mutex<HashMap<i64, bova_playback::VideoFrame>>> = 
+    static ref FRAME_CACHE: Arc<Mutex<HashMap<i64, bova_playback::VideoFrame>>> =
         Arc::new(Mutex::new(HashMap::new()));
 }
 
@@ -495,10 +497,9 @@ pub extern "C" fn bova_mpv_get_latest_frame(
             let height = frame.height as c_int;
             let data_len = frame.rgba.len();
             
-            // 将数据复制到堆上
-            let mut data = frame.rgba;
-            let ptr = data.as_mut_ptr();
-            std::mem::forget(data); // 防止Rust释放内存
+            // 转为定长 Box<[u8]>，保证释放时容量与长度严格一致，杜绝分配器 UB
+            let boxed: Box<[u8]> = frame.rgba.into_boxed_slice();
+            let ptr = Box::into_raw(boxed) as *mut u8;
             
             if !out_width.is_null() {
                 unsafe { *out_width = width; }
@@ -524,7 +525,8 @@ pub extern "C" fn bova_mpv_free_frame_data(data: *mut u8, data_len: usize) {
         return;
     }
     unsafe {
-        drop(Vec::from_raw_parts(data, data_len, data_len));
+        let slice_ptr = std::ptr::slice_from_raw_parts_mut(data, data_len);
+        drop(Box::from_raw(slice_ptr));
     }
 }
 

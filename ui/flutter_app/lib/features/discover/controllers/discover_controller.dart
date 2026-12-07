@@ -14,6 +14,7 @@ class DiscoverController extends ChangeNotifier {
   String? _errorMessage;
   DiscoverPayload? _payload;
   DiscoverFeed _currentFeed = DiscoverFeed.home;
+  int _loadGeneration = 0;
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -26,21 +27,27 @@ class DiscoverController extends ChangeNotifier {
   }
 
   Future<void> load(DiscoverFeed feed, {bool force = false}) async {
-    if (_isLoading) return;
+    if (_isLoading && !force) return;
     if (!force && _payload != null && _currentFeed == feed) return;
 
+    final generation = ++_loadGeneration;
     _isLoading = true;
     _errorMessage = null;
     _currentFeed = feed;
     notifyListeners();
 
     try {
-      _payload = await _service.fetchPayload(feed);
+      final result = await _service.fetchPayload(feed);
+      if (generation != _loadGeneration) return;
+      _payload = result;
     } catch (error) {
+      if (generation != _loadGeneration) return;
       _errorMessage = error.toString();
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (generation == _loadGeneration) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 

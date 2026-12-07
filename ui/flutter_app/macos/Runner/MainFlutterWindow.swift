@@ -10,8 +10,10 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    BovaNativeEngineChannels.register(with: flutterViewController)
     FlutterMultiWindowPlugin.setOnWindowCreatedCallback { controller in
       RegisterGeneratedPlugins(registry: controller)
+      BovaNativeEngineChannels.register(with: controller)
     }
 
     super.awakeFromNib()

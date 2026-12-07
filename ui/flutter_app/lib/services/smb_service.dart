@@ -63,13 +63,17 @@ class SMBService {
   Future<bool> _connectUnix(NetworkConnection connection) async {
     try {
       // 创建临时挂载点
-      final mountDir =
-          Directory('/tmp/smb_${DateTime.now().millisecondsSinceEpoch}');
+      final mountDir = Directory(
+          '${Directory.systemTemp.path}/smb_${DateTime.now().millisecondsSinceEpoch}');
       await mountDir.create();
 
-      // 构建 SMB URL
+      // 构建 SMB URL（对用户名与密码做百分号转义，兼容特殊字符）
+      final encodedUser = Uri.encodeComponent(connection.username);
+      final encodedPass = Uri.encodeComponent(connection.password);
+      final portPart =
+          connection.port != 445 && connection.port > 0 ? ':${connection.port}' : '';
       final smbUrl =
-          'smb://${connection.username}:${connection.password}@${connection.host}/${connection.shareName ?? 'share'}';
+          'smb://$encodedUser:$encodedPass@${connection.host}$portPart/${connection.shareName ?? 'share'}';
 
       ProcessResult result;
       if (Platform.isMacOS) {
@@ -168,9 +172,17 @@ class SMBService {
     }
   }
 
+  String _resolveMountedLocalPath(String remotePath) {
+    final normalized = remotePath.startsWith('/') ? remotePath : '/$remotePath';
+    if (Platform.isWindows) {
+      return '$_mountPoint${normalized.replaceAll('/', r'\')}';
+    }
+    return '$_mountPoint$normalized';
+  }
+
   /// 原生平台列出目录
   Future<List<NetworkFile>> _listDirectoryNative(String path) async {
-    final fullPath = '$_mountPoint$path';
+    final fullPath = _resolveMountedLocalPath(path);
     final dir = Directory(fullPath);
 
     final files = <NetworkFile>[];
@@ -180,7 +192,7 @@ class SMBService {
 
       files.add(NetworkFile(
         name: name,
-        path: '$path/$name',
+        path: path.endsWith('/') ? '$path$name' : '$path/$name',
         isDirectory: entity is Directory,
         size: stat.size,
         modified: stat.modified,
@@ -214,7 +226,7 @@ class SMBService {
 
   File? getNativeFile(String remotePath) {
     if (!supportsNativeStreaming) return null;
-    return File('$_mountPoint$remotePath');
+    return File(_resolveMountedLocalPath(remotePath));
   }
 
   /// 读取文件字节（支持 Range）
@@ -239,7 +251,7 @@ class SMBService {
   /// 原生平台读取文件
   Future<Map<String, dynamic>> _readFileBytesNative(
       String remotePath, int? start, int? end) async {
-    final fullPath = '$_mountPoint$remotePath';
+    final fullPath = _resolveMountedLocalPath(remotePath);
     final file = File(fullPath);
 
     final totalSize = await file.length();

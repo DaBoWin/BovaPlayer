@@ -87,35 +87,6 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<domain.User> loginWithGitHub() async {
-    try {
-      final response = await _supabase.auth.signInWithOAuth(
-        OAuthProvider.github,
-        redirectTo: 'bovaplayer://auth/callback',
-      );
-
-      if (!response) {
-        throw Exception('GitHub 登录失败');
-      }
-
-      // 等待认证完成
-      final user = _supabase.auth.currentUser;
-      if (user == null) {
-        throw Exception('GitHub 登录失败：未获取到用户信息');
-      }
-
-      // 检查用户记录是否存在，不存在则创建
-      await _ensureUserRecord(user.id, user.email!);
-
-      return await _fetchUserInfo(user.id);
-    } on AuthException catch (e) {
-      throw Exception('GitHub 登录失败：${e.message}');
-    } catch (e) {
-      throw Exception('GitHub 登录失败：$e');
-    }
-  }
-
-  @override
   Future<void> logout() async {
     try {
       await _supabase.auth.signOut();
@@ -246,21 +217,6 @@ class AuthRepositoryImpl implements AuthRepository {
     }
 
     return await _fetchUserInfo(user.id);
-  }
-
-  /// 确保用户记录存在（用于 OAuth 登录）
-  Future<void> _ensureUserRecord(String userId, String email) async {
-    final existing = await _supabase
-        .from('users')
-        .select()
-        .eq('id', userId)
-        .maybeSingle();
-
-    if (existing == null) {
-      // OAuth 登录时，如果触发器没有创建记录，手动创建
-      // 注意：这种情况很少见，因为触发器应该已经处理了
-      throw Exception('用户记录不存在，请重新登录');
-    }
   }
 
   /// 手动创建用户记录（备用方案）

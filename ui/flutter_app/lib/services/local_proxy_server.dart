@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
@@ -11,10 +12,12 @@ import 'smb_service.dart';
 
 class LocalProxyServer {
   static const int _defaultChunkSize = 4 * 1024 * 1024;
+  static const int _mobileChunkSize = 2 * 1024 * 1024;
 
   HttpServer? _server;
-  int _port = 8080;
+  int _port = 0;
   final Map<String, _ProxySession> _sessions = {};
+  final Random _random = Random.secure();
 
   FTPService? _ftpService;
   SMBService? _smbService;
@@ -22,13 +25,10 @@ class LocalProxyServer {
   bool get isRunning => _server != null;
   int get port => _port;
 
-  Future<void> start({int port = 8080}) async {
+  Future<void> start({int port = 0}) async {
     if (_server != null) {
-      print('[ProxyServer] 服务器已在运行');
       return;
     }
-
-    _port = port;
 
     try {
       final router = Router();
@@ -37,10 +37,15 @@ class LocalProxyServer {
       router.get('/health', (Request request) => Response.ok('OK'));
 
       final handler =
-          Pipeline().addMiddleware(logRequests()).addHandler(router);
+          const Pipeline().addMiddleware(logRequests()).addHandler(router);
 
-      _server = await shelf_io.serve(handler, 'localhost', _port);
-      print('[ProxyServer] 代理服务器启动成功: http://localhost:$_port');
+      _server = await shelf_io.serve(
+        handler,
+        InternetAddress.loopbackIPv4,
+        port,
+      );
+      _port = _server!.port;
+      print('[ProxyServer] 代理服务器启动成功: http://127.0.0.1:$_port');
     } catch (e) {
       print('[ProxyServer] 启动失败: $e');
       rethrow;
@@ -50,24 +55,41 @@ class LocalProxyServer {
   Future<void> stop() async {
     await _server?.close(force: true);
     _server = null;
+    _port = 0;
 
     for (final session in _sessions.values) {
       await session.dispose();
     }
     _sessions.clear();
+    await _smbService?.disconnect();
+    await _ftpService?.disconnect();
+    _smbService = null;
+    _ftpService = null;
+  }
 
-    print('[ProxyServer] 代理服务器已停止');
+  String _generateToken() {
+    final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
+    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   String createProxyUrl(NetworkConnection connection, String remotePath) {
-    final sessionId = DateTime.now().millisecondsSinceEpoch.toString();
+    final sessionId = _generateToken();
 
     _sessions[sessionId] = _ProxySession(
       connection: connection,
       remotePath: remotePath,
     );
 
-    return 'http://localhost:$_port/proxy/$sessionId';
+    return 'http://127.0.0.1:$_port/proxy/$sessionId';
+  }
+
+  bool _sameConnection(NetworkConnection? a, NetworkConnection b) {
+    if (a == null) return false;
+    return a.protocol == b.protocol &&
+        a.host == b.host &&
+        a.port == b.port &&
+        a.username == b.username &&
+        a.shareName == b.shareName;
   }
 
   Future<Response> _handleProxyRequest(
@@ -112,7 +134,9 @@ class LocalProxyServer {
     required bool isHeadRequest,
   }) async {
     _smbService ??= SMBService();
-    if (!_smbService!.isConnected) {
+    if (!_smbService!.isConnected ||
+        !_sameConnection(_smbService!.currentConnection, session.connection)) {
+      await _smbService!.disconnect();
       final connected = await _smbService!.connect(session.connection);
       if (!connected) {
         return Response.internalServerError(body: 'SMB connect failed');
@@ -126,7 +150,13 @@ class LocalProxyServer {
       }
 
       final totalSize = await file.length();
-      final start = range?.start ?? 0;
+      if (totalSize <= 0) {
+        return Response.ok(const <int>[], headers: {
+          'Content-Type': _getMimeType(session.remotePath),
+          'Content-Length': '0',
+        });
+      }
+      final start = (range?.start ?? 0).clamp(0, totalSize - 1);
       final end =
           range?.resolveEnd(totalSize, _defaultChunkSize) ?? (totalSize - 1);
       final contentLength = end >= start ? end - start + 1 : 0;
@@ -137,6 +167,7 @@ class LocalProxyServer {
         start: start,
         end: end,
         contentLength: contentLength,
+        isPartial: range != null,
       );
 
       if (isHeadRequest) {
@@ -150,29 +181,49 @@ class LocalProxyServer {
       );
     }
 
+    // Android SMB：强制对开放区间 Range: bytes=0- 进行 2MB 分片截断，防止 >2GB Int 溢出与 OOM
+    final start = range?.start ?? 0;
+    final cappedEnd = range?.end != null
+        ? min(range!.end!, start + _mobileChunkSize - 1)
+        : (start + _mobileChunkSize - 1);
+
+    if (isHeadRequest) {
+      final headProbe = await _readSMBFile(session.remotePath, 0, 0);
+      final totalSize = headProbe['totalSize'] as int;
+      final end = totalSize > 0 ? min(cappedEnd, totalSize - 1) : 0;
+      final contentLength =
+          range == null ? totalSize : max(0, end - start + 1);
+      final headers = _buildHeaders(
+        path: session.remotePath,
+        totalSize: totalSize,
+        start: start,
+        end: totalSize > 0 ? (range == null ? totalSize - 1 : end) : 0,
+        contentLength: contentLength,
+        isPartial: range != null,
+      );
+      return Response(range == null ? 200 : 206, headers: headers);
+    }
+
     final dataResult = await _readSMBFile(
       session.remotePath,
-      range?.start,
-      range?.end,
+      start,
+      cappedEnd,
     );
     final data = dataResult['data'] as List<int>;
     final totalSize = dataResult['totalSize'] as int;
-    final start = range?.start ?? 0;
-    final end = range?.end ?? (start + data.length - 1);
+    final actualEnd = data.isEmpty ? start : (start + data.length - 1);
+    final isPartial = range != null || actualEnd < totalSize - 1;
     final headers = _buildHeaders(
       path: session.remotePath,
       totalSize: totalSize,
       start: start,
-      end: end,
+      end: actualEnd,
       contentLength: data.length,
+      isPartial: isPartial,
     );
 
-    if (isHeadRequest) {
-      return Response(range == null ? 200 : 206, headers: headers);
-    }
-
     return Response(
-      range == null ? 200 : 206,
+      isPartial ? 206 : 200,
       body: Stream.value(data),
       headers: headers,
     );
@@ -184,25 +235,35 @@ class LocalProxyServer {
     required bool isHeadRequest,
   }) async {
     _ftpService ??= FTPService();
-    if (!_ftpService!.isConnected) {
+    if (!_ftpService!.isConnected ||
+        !_sameConnection(_ftpService!.currentConnection, session.connection)) {
+      await _ftpService!.disconnect();
       final connected = await _ftpService!.connect(session.connection);
       if (!connected) {
         return Response.internalServerError(body: 'FTP connect failed');
       }
     }
 
-    final result =
-        await _readFTPFile(session.remotePath, range?.start, range?.end);
-    final data = result['data'] as List<int>;
-    final totalSize = result['totalSize'] as int;
-    final start = range?.start ?? 0;
-    final end = range?.end ?? (start + data.length - 1);
+    final cachedFile = await session.ensureFtpCacheFile(_ftpService!);
+    final totalSize = await cachedFile.length();
+    if (totalSize <= 0) {
+      return Response.ok(const <int>[], headers: {
+        'Content-Type': _getMimeType(session.remotePath),
+        'Content-Length': '0',
+      });
+    }
+
+    final start = (range?.start ?? 0).clamp(0, totalSize - 1);
+    final end =
+        range?.resolveEnd(totalSize, _defaultChunkSize) ?? (totalSize - 1);
+    final contentLength = end >= start ? end - start + 1 : 0;
     final headers = _buildHeaders(
       path: session.remotePath,
       totalSize: totalSize,
       start: start,
       end: end,
-      contentLength: data.length,
+      contentLength: contentLength,
+      isPartial: range != null,
     );
 
     if (isHeadRequest) {
@@ -211,7 +272,7 @@ class LocalProxyServer {
 
     return Response(
       range == null ? 200 : 206,
-      body: Stream.value(data),
+      body: cachedFile.openRead(start, end + 1),
       headers: headers,
     );
   }
@@ -222,17 +283,17 @@ class LocalProxyServer {
     required int start,
     required int end,
     required int contentLength,
+    required bool isPartial,
   }) {
     final headers = <String, String>{
       'Content-Type': _getMimeType(path),
       'Accept-Ranges': 'bytes',
-      'Access-Control-Allow-Origin': '*',
       'Content-Length': contentLength.toString(),
       'Cache-Control': 'no-store',
       'Connection': 'keep-alive',
     };
 
-    if (start > 0 || end < totalSize - 1) {
+    if (isPartial && totalSize > 0) {
       headers['Content-Range'] = 'bytes $start-$end/$totalSize';
     }
 
@@ -249,35 +310,6 @@ class LocalProxyServer {
         endText == null || endText.isEmpty ? null : int.tryParse(endText);
     if (start == null) return null;
     return _ByteRange(start: start, end: end);
-  }
-
-  Future<Map<String, dynamic>> _readFTPFile(
-    String remotePath,
-    int? start,
-    int? end,
-  ) async {
-    final totalSize = 1000000000;
-    final tempDir = Directory.systemTemp;
-    final tempFile = File(
-      '${tempDir.path}/${DateTime.now().millisecondsSinceEpoch}_${remotePath.split('/').last}',
-    );
-
-    await _ftpService!.downloadFile(remotePath, tempFile.path);
-
-    final file = await tempFile.open();
-    if (start != null) {
-      await file.setPosition(start);
-    }
-
-    final length = end != null ? (end - (start ?? 0) + 1) : null;
-    final data = await file.read(length ?? totalSize);
-    await file.close();
-    await tempFile.delete();
-
-    return {
-      'data': data,
-      'totalSize': totalSize,
-    };
   }
 
   Future<Map<String, dynamic>> _readSMBFile(
@@ -336,8 +368,37 @@ class _ProxySession {
 
   final NetworkConnection connection;
   final String remotePath;
+  File? _ftpCacheFile;
+  Future<File>? _ftpDownloadFuture;
 
-  Future<void> dispose() async {}
+  Future<File> ensureFtpCacheFile(FTPService ftpService) {
+    if (_ftpCacheFile != null && _ftpCacheFile!.existsSync()) {
+      return Future.value(_ftpCacheFile!);
+    }
+    return _ftpDownloadFuture ??= () async {
+      final safeName = remotePath
+          .split('/')
+          .last
+          .replaceAll(RegExp(r'[^a-zA-Z0-9._\u4e00-\u9fa5-]'), '_');
+      final tempFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}bova_ftp_${DateTime.now().microsecondsSinceEpoch}_$safeName',
+      );
+      await ftpService.downloadFile(remotePath, tempFile.path);
+      _ftpCacheFile = tempFile;
+      return tempFile;
+    }();
+  }
+
+  Future<void> dispose() async {
+    final f = _ftpCacheFile;
+    _ftpCacheFile = null;
+    _ftpDownloadFuture = null;
+    if (f != null && await f.exists()) {
+      try {
+        await f.delete();
+      } catch (_) {}
+    }
+  }
 }
 
 class _ByteRange {

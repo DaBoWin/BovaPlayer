@@ -6,12 +6,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../models/network_connection.dart';
 import '../../../services/connection_manager.dart';
 import '../models/media_source.dart';
+import 'emby_connection_service.dart';
 
 class MediaLibrarySourceService {
   final ConnectionManager _connectionManager;
+  final EmbyConnectionService _connectionService;
 
-  MediaLibrarySourceService({ConnectionManager? connectionManager})
-      : _connectionManager = connectionManager ?? ConnectionManager();
+  /// 最近一次 Emby 登录失败的原因（`invalid_credentials` / `server_error:502` 等），
+  /// 供连接测试界面给出可读提示。
+  String? lastLoginError;
+
+  MediaLibrarySourceService({
+    ConnectionManager? connectionManager,
+    http.Client? httpClient,
+  })  : _connectionManager = connectionManager ?? ConnectionManager(),
+        _connectionService = EmbyConnectionService(client: httpClient);
 
   Future<List<MediaSource>> loadSources() async {
     final embySources = await _loadEmbySourcesFromPrefs();
@@ -29,21 +38,27 @@ class MediaLibrarySourceService {
     required String username,
     required String password,
   }) async {
-    final loginResult = await _loginToEmby(url, username, password);
-    if (loginResult == null) {
-      throw Exception('login_failed');
+    final normalizedUrl = normalizeServerUrl(url);
+    if (normalizedUrl == null) {
+      throw Exception('invalid_url');
     }
 
+    // 保存是本地操作，不强制依赖服务器在线。令牌只在连接信息未改变时复用；
+    // 用户之后可通过“测试连接”验证新地址/账号。
+    final connectionUnchanged = existingSource != null &&
+        normalizeServerUrl(existingSource.url) == normalizedUrl &&
+        existingSource.username == username &&
+        existingSource.password == password;
     final updatedSource = MediaSource(
       id: existingSource?.id ??
           DateTime.now().millisecondsSinceEpoch.toString(),
       name: name,
       type: SourceType.emby,
-      url: url,
+      url: normalizedUrl,
       username: username,
       password: password,
-      accessToken: loginResult['accessToken']?.toString(),
-      userId: loginResult['userId']?.toString(),
+      accessToken: connectionUnchanged ? existingSource.accessToken : null,
+      userId: connectionUnchanged ? existingSource.userId : null,
     );
 
     final embySources = await _loadEmbySourcesFromPrefs();
@@ -57,26 +72,42 @@ class MediaLibrarySourceService {
     return updatedSource;
   }
 
+  /// 单独验证 Emby 地址与账号。返回 null 表示认证成功，否则返回稳定错误码。
+  /// 此方法不会保存或修改媒体源。
+  Future<String?> testEmbyConnection({
+    required String url,
+    required String username,
+    required String password,
+  }) async {
+    final result = await _loginToEmby(url, username, password);
+    return result == null ? (lastLoginError ?? 'unknown') : null;
+  }
+
   Future<MediaSource> refreshEmbySession(MediaSource source) async {
     if (source.type != SourceType.emby) {
       return source;
     }
 
-    final loginResult =
-        await _loginToEmby(source.url, source.username, source.password);
+    final loginResult = await _loginToEmby(
+      source.url,
+      source.username,
+      source.password,
+      accessToken: source.accessToken,
+      userId: source.userId,
+    );
     if (loginResult == null) {
-      throw Exception('login_failed');
+      throw Exception('login_failed:${lastLoginError ?? 'unknown'}');
     }
 
     final updatedSource = MediaSource(
       id: source.id,
       name: source.name,
       type: source.type,
-      url: source.url,
+      url: loginResult.baseUrl,
       username: source.username,
       password: source.password,
-      accessToken: loginResult['accessToken']?.toString(),
-      userId: loginResult['userId']?.toString(),
+      accessToken: loginResult.accessToken,
+      userId: loginResult.userId,
     );
 
     final embySources = await _loadEmbySourcesFromPrefs();
@@ -177,32 +208,34 @@ class MediaLibrarySourceService {
     );
   }
 
-  Future<Map<String, dynamic>?> _loginToEmby(
+  /// 统一委托连接服务，并保留旧界面使用的稳定字符串错误码。
+  Future<EmbyConnectionSession?> _loginToEmby(
     String url,
     String username,
-    String password,
-  ) async {
+    String password, {
+    String? accessToken,
+    String? userId,
+  }) async {
+    lastLoginError = null;
     try {
-      final response = await http.post(
-        Uri.parse('$url/Users/AuthenticateByName'),
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Emby-Authorization':
-              'MediaBrowser Client="BovaPlayer", Device="Flutter", DeviceId="flutter-app", Version="1.0.0"',
-        },
-        body: jsonEncode({'Username': username, 'Pw': password}),
+      return await _connectionService.connect(
+        url: url,
+        username: username,
+        password: password,
+        accessToken: accessToken,
+        userId: userId,
       );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return {
-          'accessToken': data['AccessToken'],
-          'userId': (data['User'] as Map<String, dynamic>)['Id'],
-        };
-      }
-    } catch (error) {
+    } on EmbyConnectionException catch (error) {
+      lastLoginError = error.statusCode != null &&
+              (error.code == 'server_error' || error.code == 'http')
+          ? '${error.code}:${error.statusCode}'
+          : error.code;
       return null;
     }
-    return null;
   }
+
+  static String? normalizeServerUrl(String raw) =>
+      EmbyConnectionService.normalizeServerUrl(raw);
+
+  void dispose() => _connectionService.dispose();
 }

@@ -10,18 +10,24 @@ import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/design_system.dart';
 
+/// The single desktop navigation row shared by the shell and library routes.
+/// A route that renders this bar must not also render the shell's section bar.
 class ShellTopBar extends StatelessWidget {
   const ShellTopBar({
     super.key,
     required this.title,
     required this.sectionIcon,
     required this.actions,
+    this.titleWidget,
     this.subtitle,
     this.onBack,
   });
 
+  static const double height = 48;
+
   final String title;
   final IconData sectionIcon;
+  final Widget? titleWidget;
   final String? subtitle;
   final List<Widget> actions;
   final VoidCallback? onBack;
@@ -32,128 +38,204 @@ class ShellTopBar extends StatelessWidget {
         !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
     final showWindowControls =
         !kIsWeb && (Platform.isWindows || Platform.isLinux);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final themeMode = context.watch<ThemeProvider>().themeMode;
-    final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
-    final isSweetieBar = themeMode == AppThemeMode.sweetiePro;
-    final isSpecialBar = isCyberpunk || isSweetieBar;
-    final specialNeonBar = isSweetieBar ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
-    final specialCardBar = isSweetieBar ? AppTheme.sweetieCard : AppTheme.cyberCard;
+    final scheme = Theme.of(context).colorScheme;
 
-    final barBg = isSpecialBar
-        ? specialCardBar
-        : isDark
-            ? const Color(0xFF1A1A1F)
-            : Colors.white;
-    final borderColor = isSpecialBar
-        ? specialNeonBar.withValues(alpha: 0.1)
-        : isDark
-            ? const Color(0xFF2A2A30)
-            : const Color(0xFFF0F1F4);
-    final accentColor = isSpecialBar ? specialNeonBar : theme.colorScheme.primary;
-    final iconBoxBg = isSpecialBar
-        ? specialNeonBar.withValues(alpha: 0.08)
-        : isDark
-            ? const Color(0xFF222228)
-            : Colors.white;
-    final iconBoxBorder = isSpecialBar
-        ? specialNeonBar.withValues(alpha: 0.2)
-        : isDark
-            ? const Color(0xFF2A2A30)
-            : DesignSystem.neutral200;
-
-    return Container(
-      height: 84,
-      decoration: BoxDecoration(
-        color: barBg,
-        border: Border(
-          bottom: BorderSide(color: borderColor),
-        ),
-      ),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanStart: isDesktop
-            ? (_) async {
-                await windowManager.startDragging();
-              }
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Row(
-            children: [
-              if (onBack != null) ...[
-                IconButton(
-                  onPressed: onBack,
-                  icon: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    color: theme.iconTheme.color,
-                    size: 18,
-                  ),
-                  tooltip: S.of(context).actionBack,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: iconBoxBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: iconBoxBorder),
-                  boxShadow: isSpecialBar
-                      ? [
-                          BoxShadow(
-                            color: specialNeonBar.withValues(alpha: 0.06),
-                            blurRadius: 8,
-                          ),
-                        ]
-                      : DesignSystem.shadowSm,
-                ),
-                child: Icon(
-                  sectionIcon,
-                  color: accentColor,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return LayoutBuilder(builder: (context, constraints) {
+      // A nested Navigator/route may introduce a LookupBoundary above us.
+      // Own the Material surface so breadcrumbs and action ink stay functional.
+      return Material(
+        color: scheme.surface,
+        child: Container(
+          height: height,
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            border: Border(
+              bottom: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.5)),
+            ),
+          ),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: isDesktop ? (_) => windowManager.startDragging() : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: IconTheme(
+                data: IconThemeData(size: 18, color: scheme.onSurfaceVariant),
+                child: Row(
                   children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: DesignSystem.weightSemibold,
-                        color: theme.colorScheme.onSurface,
-                        letterSpacing: isSpecialBar ? 0.5 : -0.8,
-                        height: 1.0,
+                    if (onBack != null) ...[
+                      WorkspaceIconButton(
+                        key: const ValueKey('workspace-toolbar-back'),
+                        icon: Icons.arrow_back_rounded,
+                        onPressed: onBack,
+                        tooltip: S.of(context).actionBack,
                       ),
+                      const SizedBox(width: 4),
+                    ],
+                    Icon(sectionIcon, color: scheme.primary, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: titleWidget ??
+                          Tooltip(
+                            message: title,
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: DesignSystem.textBase,
+                                fontWeight: DesignSystem.weightSemibold,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                          ),
                     ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 4),
+                    if (subtitle != null && constraints.maxWidth >= 600) ...[
+                      const SizedBox(width: 12),
                       Text(
                         subtitle!,
+                        key: const ValueKey('workspace-toolbar-meta'),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: DesignSystem.textSm,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                          fontSize: DesignSystem.textXs,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
+                    ],
+                    if (actions.isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      ...actions,
+                    ],
+                    if (showWindowControls) ...[
+                      const SizedBox(width: 8),
+                      const _DesktopWindowControls(),
                     ],
                   ],
                 ),
               ),
-              if (showWindowControls) ...[
-                const SizedBox(width: 12),
-                const _DesktopWindowControls(),
-                const SizedBox(width: 8),
-              ],
-              ...actions,
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+/// A consistent, keyboard-focusable 32px action without cards or drop shadows.
+class WorkspaceIconButton extends StatelessWidget {
+  const WorkspaceIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 18),
+      style: IconButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+        padding: EdgeInsets.zero,
+        fixedSize: const Size(32, 32),
+        minimumSize: const Size(32, 32),
+        maximumSize: const Size(32, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      ),
+    );
+  }
+}
+
+class WorkspaceBreadcrumb {
+  const WorkspaceBreadcrumb({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+}
+
+/// Breadcrumb navigation stays on the toolbar row. Long ancestors collapse
+/// into a menu instead of wrapping or creating another header underneath.
+class WorkspaceBreadcrumbs extends StatelessWidget {
+  const WorkspaceBreadcrumbs({super.key, required this.entries});
+
+  final List<WorkspaceBreadcrumb> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    if (entries.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final current = entries.last;
+    return LayoutBuilder(builder: (context, constraints) {
+      if (entries.length == 1) return _label(context, current, true);
+      if (constraints.maxWidth < 360 || entries.length > 4) {
+        final menu = SizedBox(
+          width: 28,
+          height: 32,
+          child: PopupMenuButton<int>(
+            key: const ValueKey('workspace-breadcrumb-ancestors'),
+            tooltip: entries.map((entry) => entry.label).join(' / '),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.more_horiz_rounded, size: 18),
+            onSelected: (index) => entries[index].onTap?.call(),
+            itemBuilder: (_) => [
+              for (var i = 0; i < entries.length - 1; i++)
+                PopupMenuItem<int>(
+                  value: i,
+                  enabled: entries[i].onTap != null,
+                  child: Text(entries[i].label),
+                ),
             ],
+          ),
+        );
+        if (constraints.maxWidth < 60) return menu;
+        return Row(children: [
+          menu,
+          Icon(Icons.chevron_right_rounded,
+              size: 14, color: scheme.onSurfaceVariant),
+          Expanded(child: _label(context, current, true)),
+        ]);
+      }
+      return Row(children: [
+        for (var i = 0; i < entries.length; i++) ...[
+          if (i > 0)
+            Icon(Icons.chevron_right_rounded,
+                size: 14, color: scheme.onSurfaceVariant),
+          Flexible(
+            flex: i == entries.length - 1 ? 3 : 1,
+            child: _label(context, entries[i], i == entries.length - 1),
+          ),
+        ],
+      ]);
+    });
+  }
+
+  Widget _label(BuildContext context, WorkspaceBreadcrumb entry, bool current) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: entry.label,
+      child: InkWell(
+        onTap: entry.onTap,
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Text(
+            entry.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: DesignSystem.textSm,
+              fontWeight: current
+                  ? DesignSystem.weightSemibold
+                  : DesignSystem.weightMedium,
+              color: current ? scheme.onSurface : scheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -226,7 +308,8 @@ class _DesktopWindowControlsState extends State<_DesktopWindowControls>
     final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
     final isSweetieWin = themeMode == AppThemeMode.sweetiePro;
     final isSpecialWin = isCyberpunk || isSweetieWin;
-    final specialNeonWin = isSweetieWin ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
+    final specialNeonWin =
+        isSweetieWin ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
 
     final iconColor = isSpecialWin
         ? specialNeonWin.withValues(alpha: 0.6)

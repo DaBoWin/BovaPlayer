@@ -26,8 +26,8 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion  // mpv-android-lib 支持 API 21+
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
         multiDexEnabled = true
     }
 
@@ -61,9 +61,9 @@ android {
                 "META-INF/*.kotlin_module"
             )
         }
-        // 允许重复的类文件（选择第一个）
+        // 仅针对 NDK C++ 运行时库去重，避免通配符掩盖原生解码器 .so ABI 冲突
         jniLibs {
-            pickFirsts += setOf("**/*.so")
+            pickFirsts += setOf("**/libc++_shared.so")
         }
         dex {
             useLegacyPackaging = false
@@ -72,6 +72,8 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+
     // SMB 支持所需依赖
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
     

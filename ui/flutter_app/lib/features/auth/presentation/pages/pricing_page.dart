@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../../core/config/env_config.dart';
@@ -15,8 +20,8 @@ import '../../../../features/billing/presentation/providers/billing_provider.dar
 import '../../../../l10n/generated/app_localizations.dart';
 import '../providers/auth_provider.dart';
 
-const Color _pricingAccent = Color(0xFFE11D48);
-const Color _pricingAccentSoft = Color(0xFFFCE7F3);
+const Color _pricingAccent = DesignSystem.brandPrimary;
+const Color _pricingAccentSoft = DesignSystem.brandPrimaryLight;
 const Color _pricingCanvas = Color(0xFFF1F3F6);
 const Color _pricingPanel = Colors.white;
 const Color _pricingPanelBorder = Color(0xFFE7EAF0);
@@ -166,7 +171,6 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-
   @override
   void initState() {
     super.initState();
@@ -243,7 +247,7 @@ class _PricingPageState extends State<PricingPage> {
             fontSize: DesignSystem.textLg,
             fontWeight: DesignSystem.weightSemibold,
             color: DesignSystem.neutral900,
-            letterSpacing: -0.3,
+            letterSpacing: 0,
           ),
         ),
       ),
@@ -260,7 +264,8 @@ class _PricingPageState extends State<PricingPage> {
                 if (billingProvider.isLoadingPricingConfigs &&
                     billingProvider.pricingConfigs.isEmpty)
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: DesignSystem.space6),
+                    padding:
+                        EdgeInsets.symmetric(vertical: DesignSystem.space6),
                     child: Center(
                       child: CircularProgressIndicator(color: _pricingAccent),
                     ),
@@ -283,7 +288,8 @@ class _PricingPageState extends State<PricingPage> {
   }
 
   Widget _buildHero(S l10n, List<_PlanSpec> plans) {
-    final paidPlans = plans.where((plan) => plan.id != 'free').toList(growable: false);
+    final paidPlans =
+        plans.where((plan) => plan.id != 'free').toList(growable: false);
     final maxDevices = paidPlans
         .map((plan) => plan.maxDevices)
         .whereType<int>()
@@ -338,7 +344,7 @@ class _PricingPageState extends State<PricingPage> {
                   fontSize: 32,
                   fontWeight: DesignSystem.weightBold,
                   color: DesignSystem.neutral900,
-                  letterSpacing: -1.0,
+                  letterSpacing: 0,
                   height: 1.0,
                 ),
               ),
@@ -356,14 +362,18 @@ class _PricingPageState extends State<PricingPage> {
                 spacing: DesignSystem.space3,
                 runSpacing: DesignSystem.space3,
                 children: [
-                  _HeroStat(label: l10n.pricingCrossDeviceSync, value: l10n.pricingIncluded),
+                  _HeroStat(
+                      label: l10n.pricingCrossDeviceSync,
+                      value: l10n.pricingIncluded),
                   _HeroStat(
                     label: l10n.pricingDeviceQuota,
-                    value: maxDevices > 0 ? _formatLimit(maxDevices, l10n) : '—',
+                    value:
+                        maxDevices > 0 ? _formatLimit(maxDevices, l10n) : '—',
                   ),
                   _HeroStat(
                     label: l10n.pricingCloudStorage,
-                    value: maxStorageMb > 0 ? _formatStorage(maxStorageMb) : '—',
+                    value:
+                        maxStorageMb > 0 ? _formatStorage(maxStorageMb) : '—',
                   ),
                 ],
               ),
@@ -374,7 +384,8 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-  Widget _buildMobileLayout(List<_PlanSpec> plans, String currentPlanId, S l10n) {
+  Widget _buildMobileLayout(
+      List<_PlanSpec> plans, String currentPlanId, S l10n) {
     final cardWidth = MediaQuery.of(context).size.width - 40;
     return SizedBox(
       height: 560,
@@ -391,7 +402,8 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-  Widget _buildDesktopLayout(List<_PlanSpec> plans, String currentPlanId, S l10n) {
+  Widget _buildDesktopLayout(
+      List<_PlanSpec> plans, String currentPlanId, S l10n) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -502,7 +514,7 @@ class _PricingPageState extends State<PricingPage> {
                     fontSize: 40,
                     fontWeight: DesignSystem.weightBold,
                     color: plan.accent,
-                    letterSpacing: -1.0,
+                    letterSpacing: 0,
                     height: 1.0,
                   ),
                 ),
@@ -582,7 +594,8 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-  Widget _buildFeatureComparison(List<_PlanSpec> plans, String currentPlanId, S l10n) {
+  Widget _buildFeatureComparison(
+      List<_PlanSpec> plans, String currentPlanId, S l10n) {
     return _buildPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -619,14 +632,16 @@ class _PricingPageState extends State<PricingPage> {
                 _buildComparisonRow(
                   l10n.pricingGitHubSync,
                   plans
-                      .map((plan) => _formatSupport(plan.supportsGithubSync, l10n))
+                      .map((plan) =>
+                          _formatSupport(plan.supportsGithubSync, l10n))
                       .toList(growable: false),
                 ),
                 _buildComparisonRow(
                   l10n.pricingPrioritySupport,
                   plans
                       .map(
-                        (plan) => _formatSupport(plan.supportsPrioritySupport, l10n),
+                        (plan) =>
+                            _formatSupport(plan.supportsPrioritySupport, l10n),
                       )
                       .toList(growable: false),
                 ),
@@ -634,7 +649,8 @@ class _PricingPageState extends State<PricingPage> {
                   l10n.pricingLifetimeUpdates,
                   plans
                       .map(
-                        (plan) => _formatSupport(plan.supportsLifetimeUpdates, l10n),
+                        (plan) =>
+                            _formatSupport(plan.supportsLifetimeUpdates, l10n),
                       )
                       .toList(growable: false),
                   isLast: true,
@@ -802,7 +818,8 @@ class _PricingPageState extends State<PricingPage> {
 
   Future<void> _handlePurchase(BuildContext context, String plan) async {
     final l10n = S.of(context);
-    final billingProvider = Provider.of<BillingProvider>(context, listen: false);
+    final billingProvider =
+        Provider.of<BillingProvider>(context, listen: false);
     final planSpec = _buildPlans(l10n, billingProvider).firstWhere(
       (item) => item.id == plan,
       orElse: () => _buildFreePlan(l10n),
@@ -916,7 +933,9 @@ class _PricingPageState extends State<PricingPage> {
               ),
             ),
             child: Text(
-              codeController.text.trim().isNotEmpty ? l10n.pricingRedeem : l10n.pricingGoPay,
+              codeController.text.trim().isNotEmpty
+                  ? l10n.pricingRedeem
+                  : l10n.pricingGoPay,
             ),
           ),
         ],
@@ -1009,7 +1028,8 @@ class _PricingPageState extends State<PricingPage> {
   Future<void> _startPaymentFlow(String planId) async {
     final l10n = S.of(context);
     final billingPlan = BillingPlan.tryParse(planId);
-    debugPrint('[BillingUI] _startPaymentFlow start: planId=$planId parsedPlan=${billingPlan?.id} apiBaseUrl=${EnvConfig.apiBaseUrl}');
+    debugPrint(
+        '[BillingUI] _startPaymentFlow start: planId=$planId parsedPlan=${billingPlan?.id} apiBaseUrl=${EnvConfig.apiBaseUrl}');
     if (billingPlan == null || billingPlan == BillingPlan.free) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1020,22 +1040,26 @@ class _PricingPageState extends State<PricingPage> {
       return;
     }
 
-    final billingProvider = Provider.of<BillingProvider>(context, listen: false);
+    final billingProvider =
+        Provider.of<BillingProvider>(context, listen: false);
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final supabase = Supabase.instance.client;
     final accessToken = supabase.auth.currentSession?.accessToken;
-    debugPrint('[BillingUI] session state before createOrder: hasSession=${supabase.auth.currentSession != null} userId=${supabase.auth.currentUser?.id} authState=${authProvider.state.name} accessToken=$accessToken');
+    debugPrint(
+        '[BillingUI] session state before createOrder: hasSession=${supabase.auth.currentSession != null} userId=${supabase.auth.currentUser?.id} authState=${authProvider.state.name} accessToken=$accessToken');
 
     _showBlockingLoading();
 
     try {
       final order = await billingProvider.createOrder(plan: billingPlan);
-      debugPrint('[BillingUI] createOrder success: orderId=${order.id} paymentUrlHost=${Uri.tryParse(order.paymentUrl)?.host} qrCodeUrlHost=${Uri.tryParse(order.qrCodeUrl ?? '')?.host}');
+      debugPrint(
+          '[BillingUI] createOrder success: orderId=${order.id} paymentUrlHost=${Uri.tryParse(order.paymentUrl)?.host} qrCodeUrlHost=${Uri.tryParse(order.qrCodeUrl ?? '')?.host}');
 
       _dismissBlockingLoading();
 
       final paymentSheetCompleted = await _showPaymentCheckoutDialog(order);
-      debugPrint('[BillingUI] payment checkout dialog completed: completed=$paymentSheetCompleted orderId=${order.id}');
+      debugPrint(
+          '[BillingUI] payment checkout dialog completed: completed=$paymentSheetCompleted orderId=${order.id}');
       if (!paymentSheetCompleted) {
         billingProvider.clearState();
         debugPrint('[BillingUI] payment checkout dialog cancelled by user');
@@ -1046,7 +1070,8 @@ class _PricingPageState extends State<PricingPage> {
       _showBlockingLoading(message: l10n.pricingWaitingForConfirmation);
 
       final status = await billingProvider.waitForPayment(orderId: order.id);
-      debugPrint('[BillingUI] waitForPayment completed: orderId=${order.id} state=${status.state.name} isPaid=${status.isPaid} message=${status.message}');
+      debugPrint(
+          '[BillingUI] waitForPayment completed: orderId=${order.id} state=${status.state.name} isPaid=${status.isPaid} message=${status.message}');
 
       _dismissBlockingLoading();
 
@@ -1112,7 +1137,8 @@ class _PricingPageState extends State<PricingPage> {
       }
 
       billingProvider.clearState();
-      debugPrint('[BillingUI] payment flow finished with non-paid state, provider state cleared');
+      debugPrint(
+          '[BillingUI] payment flow finished with non-paid state, provider state cleared');
     } catch (error) {
       _dismissBlockingLoading();
       billingProvider.clearState();
@@ -1246,12 +1272,14 @@ class _PricingPageState extends State<PricingPage> {
 
     final l10n = S.of(context);
     final paymentUrl = order.paymentUrl.trim();
-    debugPrint('[BillingUI] _showPaymentCheckoutDialog: orderId=${order.id} paymentUrl=$paymentUrl');
+    debugPrint(
+        '[BillingUI] _showPaymentCheckoutDialog: orderId=${order.id} paymentUrl=$paymentUrl');
 
     final initialUri = Uri.tryParse(paymentUrl);
     if (initialUri == null ||
         !(initialUri.scheme == 'http' || initialUri.scheme == 'https')) {
-      debugPrint('[BillingUI] _showPaymentCheckoutDialog invalid payment url: $paymentUrl');
+      debugPrint(
+          '[BillingUI] _showPaymentCheckoutDialog invalid payment url: $paymentUrl');
       return await showDialog<bool>(
             context: context,
             barrierDismissible: false,
@@ -1265,7 +1293,8 @@ class _PricingPageState extends State<PricingPage> {
                 paymentUrl.isEmpty
                     ? l10n.pricingCheckoutUnavailableMessage
                     : paymentUrl,
-                style: const TextStyle(color: DesignSystem.neutral600, height: 1.5),
+                style: const TextStyle(
+                    color: DesignSystem.neutral600, height: 1.5),
               ),
               actions: [
                 TextButton(
@@ -1278,34 +1307,66 @@ class _PricingPageState extends State<PricingPage> {
           false;
     }
 
-    final controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (request) {
-            final uri = Uri.tryParse(request.url);
-            final isHttp = uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
-            debugPrint('[BillingUI] payment webview navigate: ${request.url} isMainFrame=${request.isMainFrame}');
-            if (isHttp) {
-              return NavigationDecision.navigate;
-            }
-            debugPrint('[BillingUI] payment webview blocked non-http scheme: ${request.url}');
-            return NavigationDecision.prevent;
-          },
-          onWebResourceError: (error) {
-            debugPrint('[BillingUI] payment webview error: code=${error.errorCode} type=${error.errorType} desc=${error.description}');
-          },
-        ),
-      )
-      ..loadRequest(initialUri);
+    final supportsEmbeddedWebView =
+        !kIsWeb && (Platform.isMacOS || Platform.isAndroid || Platform.isIOS);
+
+    WebViewController? controller;
+    if (supportsEmbeddedWebView) {
+      try {
+        controller = WebViewController()
+          ..setJavaScriptMode(JavaScriptMode.unrestricted)
+          ..setNavigationDelegate(
+            NavigationDelegate(
+              onNavigationRequest: (request) {
+                final uri = Uri.tryParse(request.url);
+                final isHttp = uri != null &&
+                    (uri.scheme == 'http' || uri.scheme == 'https');
+                debugPrint(
+                    '[BillingUI] payment webview navigate: ${request.url} isMainFrame=${request.isMainFrame}');
+                if (isHttp) {
+                  return NavigationDecision.navigate;
+                }
+                // 允许微信支付、支付宝、云闪付等自定义协议拉起外部原生支付 App
+                if (uri != null &&
+                    const {
+                      'weixin',
+                      'alipays',
+                      'alipay',
+                      'upwrp',
+                      'wtloginmqq',
+                    }.contains(uri.scheme.toLowerCase())) {
+                  unawaited(
+                    launchUrl(uri, mode: LaunchMode.externalApplication),
+                  );
+                }
+                return NavigationDecision.prevent;
+              },
+              onWebResourceError: (error) {
+                debugPrint(
+                    '[BillingUI] payment webview error: code=${error.errorCode} type=${error.errorType} desc=${error.description}');
+              },
+            ),
+          )
+          ..loadRequest(initialUri);
+      } catch (e) {
+        debugPrint('[BillingUI] WebViewController unavailable, fallback to external browser: $e');
+        controller = null;
+      }
+    }
+
+    if (controller == null) {
+      unawaited(launchUrl(initialUri, mode: LaunchMode.externalApplication));
+    }
 
     return await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) {
             final screenSize = MediaQuery.of(dialogContext).size;
-            final dialogWidth = screenSize.width >= 980 ? 860.0 : screenSize.width - 48;
-            final dialogHeight = screenSize.height >= 900 ? 760.0 : screenSize.height - 96;
+            final dialogWidth =
+                screenSize.width >= 980 ? 860.0 : screenSize.width - 48;
+            final dialogHeight =
+                screenSize.height >= 900 ? 760.0 : screenSize.height - 96;
 
             return AlertDialog(
               backgroundColor: Colors.white,
@@ -1322,7 +1383,8 @@ class _PricingPageState extends State<PricingPage> {
                     height: 42,
                     decoration: BoxDecoration(
                       color: _pricingAccentSoft,
-                      borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+                      borderRadius:
+                          BorderRadius.circular(DesignSystem.radiusLg),
                     ),
                     child: const Icon(
                       Icons.account_balance_wallet_rounded,
@@ -1356,25 +1418,72 @@ class _PricingPageState extends State<PricingPage> {
                       ),
                     ),
                     const SizedBox(height: DesignSystem.space4),
-                    Expanded(
-                      child: Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-                          border: Border.all(color: _pricingPanelBorder),
+                    if (controller != null)
+                      Expanded(
+                        child: Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius:
+                                BorderRadius.circular(DesignSystem.radiusLg),
+                            border: Border.all(color: _pricingPanelBorder),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: WebViewWidget(controller: controller),
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: WebViewWidget(controller: controller),
+                      )
+                    else
+                      Expanded(
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(DesignSystem.space5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius:
+                                BorderRadius.circular(DesignSystem.radiusLg),
+                            border: Border.all(color: _pricingPanelBorder),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.open_in_browser_rounded,
+                                size: 44,
+                                color: _pricingAccent,
+                              ),
+                              const SizedBox(height: DesignSystem.space3),
+                              const Text(
+                                '已在系统浏览器中打开收银台页面，请完成支付后点击下方「我已完成支付」。',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: DesignSystem.neutral700,
+                                  fontSize: DesignSystem.textSm,
+                                  height: 1.5,
+                                ),
+                              ),
+                              const SizedBox(height: DesignSystem.space4),
+                              OutlinedButton.icon(
+                                onPressed: () => unawaited(
+                                  launchUrl(
+                                    initialUri,
+                                    mode: LaunchMode.externalApplication,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.launch_rounded, size: 18),
+                                label: const Text('重新在浏览器中打开'),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
                     const SizedBox(height: DesignSystem.space4),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(DesignSystem.space4),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+                        borderRadius:
+                            BorderRadius.circular(DesignSystem.radiusLg),
                         border: Border.all(color: _pricingPanelBorder),
                       ),
                       child: Wrap(
@@ -1389,7 +1498,8 @@ class _PricingPageState extends State<PricingPage> {
                             ),
                           ),
                           Text(
-                            l10n.pricingAmountValue(order.amountCny.toStringAsFixed(2)),
+                            l10n.pricingAmountValue(
+                                order.amountCny.toStringAsFixed(2)),
                             style: const TextStyle(
                               color: DesignSystem.neutral600,
                             ),
@@ -1410,6 +1520,17 @@ class _PricingPageState extends State<PricingPage> {
                 ),
               ),
               actions: [
+                if (controller != null)
+                  TextButton.icon(
+                    onPressed: () => unawaited(
+                      launchUrl(
+                        initialUri,
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                    label: const Text('浏览器打开'),
+                  ),
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext, false),
                   child: Text(
@@ -1432,8 +1553,6 @@ class _PricingPageState extends State<PricingPage> {
         false;
   }
 
-
-
   String _formatPrice(double priceCny) {
     if (priceCny == priceCny.roundToDouble()) {
       return '¥${priceCny.toStringAsFixed(0)}';
@@ -1451,7 +1570,9 @@ class _PricingPageState extends State<PricingPage> {
       case 'one_time':
         return l10n.pricingPlanLifetimePeriod;
       default:
-        return config.isLifetime ? l10n.pricingPlanLifetimePeriod : l10n.pricingPlanProPeriod;
+        return config.isLifetime
+            ? l10n.pricingPlanLifetimePeriod
+            : l10n.pricingPlanProPeriod;
     }
   }
 

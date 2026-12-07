@@ -50,6 +50,7 @@ Future<void> showAddSourcePickerSheet(
 }) async {
   await showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius:
@@ -58,70 +59,73 @@ Future<void> showAddSourcePickerSheet(
     builder: (context) {
       final scheme = Theme.of(context).colorScheme;
       return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DesignSystem.space4,
-            DesignSystem.space3,
-            DesignSystem.space4,
-            DesignSystem.space5,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DesignSystem.space4,
+              DesignSystem.space3,
+              DesignSystem.space4,
+              DesignSystem.space5,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.outlineVariant,
+                    borderRadius:
+                        BorderRadius.circular(DesignSystem.radiusFull),
+                  ),
                 ),
-              ),
-              const SizedBox(height: DesignSystem.space4),
-              Text(
-                S.of(context).mediaSourceAdd,
-                style: TextStyle(
-                  fontSize: DesignSystem.textLg,
-                  fontWeight: DesignSystem.weightSemibold,
-                  color: scheme.onSurface,
+                const SizedBox(height: DesignSystem.space4),
+                Text(
+                  S.of(context).mediaSourceAdd,
+                  style: TextStyle(
+                    fontSize: DesignSystem.textLg,
+                    fontWeight: DesignSystem.weightSemibold,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ),
-              const SizedBox(height: DesignSystem.space2),
-              Text(
-                S.of(context).mediaSourceSelectProtocol,
-                style: TextStyle(
-                  fontSize: DesignSystem.textSm,
-                  color: scheme.onSurfaceVariant,
+                const SizedBox(height: DesignSystem.space2),
+                Text(
+                  S.of(context).mediaSourceSelectProtocol,
+                  style: TextStyle(
+                    fontSize: DesignSystem.textSm,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              const SizedBox(height: DesignSystem.space4),
-              _SheetTile(
-                icon: BovaIcons.cloudOutline,
-                title: S.of(context).addEmbyServer,
-                subtitle: S.of(context).mediaSourceEmbyDesc,
-                onTap: () {
-                  Navigator.pop(context);
-                  onSelected(SourceType.emby);
-                },
-              ),
-              _SheetTile(
-                icon: BovaIcons.folderOutline,
-                title: S.of(context).addSmbShare,
-                subtitle: S.of(context).mediaSourceSmbDesc,
-                onTap: () {
-                  Navigator.pop(context);
-                  onSelected(SourceType.smb);
-                },
-              ),
-              _SheetTile(
-                icon: BovaIcons.uploadOutline,
-                title: S.of(context).addFtpServer,
-                subtitle: S.of(context).mediaSourceFtpDesc,
-                onTap: () {
-                  Navigator.pop(context);
-                  onSelected(SourceType.ftp);
-                },
-              ),
-            ],
+                const SizedBox(height: DesignSystem.space4),
+                _SheetTile(
+                  icon: BovaIcons.cloudOutline,
+                  title: S.of(context).addEmbyServer,
+                  subtitle: S.of(context).mediaSourceEmbyDesc,
+                  onTap: () {
+                    Navigator.pop(context);
+                    onSelected(SourceType.emby);
+                  },
+                ),
+                _SheetTile(
+                  icon: BovaIcons.folderOutline,
+                  title: S.of(context).addSmbShare,
+                  subtitle: S.of(context).mediaSourceSmbDesc,
+                  onTap: () {
+                    Navigator.pop(context);
+                    onSelected(SourceType.smb);
+                  },
+                ),
+                _SheetTile(
+                  icon: BovaIcons.uploadOutline,
+                  title: S.of(context).addFtpServer,
+                  subtitle: S.of(context).mediaSourceFtpDesc,
+                  onTap: () {
+                    Navigator.pop(context);
+                    onSelected(SourceType.ftp);
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -137,6 +141,7 @@ Future<void> showSourceOptionsSheet(
 }) async {
   await showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius:
@@ -145,53 +150,56 @@ Future<void> showSourceOptionsSheet(
     builder: (context) {
       final scheme = Theme.of(context).colorScheme;
       return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DesignSystem.space4,
-            DesignSystem.space3,
-            DesignSystem.space4,
-            DesignSystem.space5,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DesignSystem.space4,
+              DesignSystem.space3,
+              DesignSystem.space4,
+              DesignSystem.space5,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.outlineVariant,
+                    borderRadius:
+                        BorderRadius.circular(DesignSystem.radiusFull),
+                  ),
                 ),
-              ),
-              const SizedBox(height: DesignSystem.space4),
-              Text(
-                source.name,
-                style: TextStyle(
-                  fontSize: DesignSystem.textLg,
-                  fontWeight: DesignSystem.weightSemibold,
+                const SizedBox(height: DesignSystem.space4),
+                Text(
+                  source.name,
+                  style: TextStyle(
+                    fontSize: DesignSystem.textLg,
+                    fontWeight: DesignSystem.weightSemibold,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: DesignSystem.space4),
+                _ActionTile(
+                  icon: BovaIcons.editOutline,
+                  title: S.of(context).mediaSourceEdit,
                   color: scheme.onSurface,
+                  onTap: () {
+                    Navigator.pop(context);
+                    onEdit();
+                  },
                 ),
-              ),
-              const SizedBox(height: DesignSystem.space4),
-              _ActionTile(
-                icon: BovaIcons.editOutline,
-                title: S.of(context).mediaSourceEdit,
-                color: scheme.onSurface,
-                onTap: () {
-                  Navigator.pop(context);
-                  onEdit();
-                },
-              ),
-              _ActionTile(
-                icon: BovaIcons.deleteOutline,
-                title: S.of(context).mediaSourceDelete,
-                color: scheme.error,
-                onTap: () {
-                  Navigator.pop(context);
-                  onDelete();
-                },
-              ),
-            ],
+                _ActionTile(
+                  icon: BovaIcons.deleteOutline,
+                  title: S.of(context).mediaSourceDelete,
+                  color: scheme.error,
+                  onTap: () {
+                    Navigator.pop(context);
+                    onDelete();
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -202,74 +210,232 @@ Future<void> showSourceOptionsSheet(
 Future<EmbySourceFormData?> showEmbySourceDialog(
   BuildContext context, {
   MediaSource? initialSource,
+  required Future<String?> Function({
+    required String url,
+    required String username,
+    required String password,
+  }) onTestConnection,
 }) {
-  final isEdit = initialSource != null;
-  final nameCtrl = TextEditingController(text: initialSource?.name ?? '');
-  final urlCtrl = TextEditingController(text: initialSource?.url ?? 'https://');
-  final userCtrl = TextEditingController(text: initialSource?.username ?? '');
-  final passCtrl = TextEditingController(text: initialSource?.password ?? '');
-
   return showDialog<EmbySourceFormData>(
     context: context,
-    builder: (ctx) {
-      final scheme = Theme.of(ctx).colorScheme;
-      return AlertDialog(
-        backgroundColor: scheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-        ),
-        title: Text(
-          isEdit ? S.of(context).embyEditServer : S.of(context).embyAddServer,
-          style: TextStyle(color: scheme.onSurface),
-        ),
-        content: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _dialogField(nameCtrl, S.of(context).embyServerName, S.of(context).embyServerNameHint),
-                const SizedBox(height: DesignSystem.space4),
-                _dialogField(urlCtrl, S.of(context).embyServerAddress, 'https://your-server:8096'),
-                const SizedBox(height: DesignSystem.space4),
-                _dialogField(userCtrl, S.of(context).embyUsername, ''),
-                const SizedBox(height: DesignSystem.space4),
-                _dialogField(passCtrl, S.of(context).embyPassword, '', obscure: true),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          BovaButton(
-            text: S.of(context).cancel,
-            style: BovaButtonStyle.ghost,
-            onPressed: () => Navigator.pop(ctx),
-          ),
-          BovaButton(
-            text: isEdit ? S.of(context).save : S.of(context).add,
-            onPressed: () {
-              final name = nameCtrl.text.trim();
-              final url = urlCtrl.text.trim();
-              final user = userCtrl.text.trim();
-              if (name.isEmpty || url.isEmpty || user.isEmpty) {
-                _showInlineError(ctx, S.of(ctx).mediaSourceFillRequired);
-                return;
-              }
-              Navigator.pop(
-                ctx,
-                EmbySourceFormData(
-                  name: name,
-                  url: url,
-                  username: user,
-                  password: passCtrl.text,
-                ),
-              );
-            },
-          ),
-        ],
-      );
-    },
+    builder: (_) => _EmbySourceDialog(
+      initialSource: initialSource,
+      onTestConnection: onTestConnection,
+    ),
   );
+}
+
+/// The form owns its controllers for exactly the lifetime of the dialog route.
+class _EmbySourceDialog extends StatefulWidget {
+  const _EmbySourceDialog({
+    required this.initialSource,
+    required this.onTestConnection,
+  });
+
+  final MediaSource? initialSource;
+  final Future<String?> Function({
+    required String url,
+    required String username,
+    required String password,
+  }) onTestConnection;
+
+  @override
+  State<_EmbySourceDialog> createState() => _EmbySourceDialogState();
+}
+
+class _EmbySourceDialogState extends State<_EmbySourceDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _urlController;
+  late final TextEditingController _usernameController;
+  late final TextEditingController _passwordController;
+  bool _testing = false;
+  bool? _testSucceeded;
+  String? _testMessage;
+
+  bool get _isEdit => widget.initialSource != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = widget.initialSource;
+    _nameController = TextEditingController(text: source?.name ?? '');
+    _urlController = TextEditingController(text: source?.url ?? 'https://');
+    _usernameController = TextEditingController(text: source?.username ?? '');
+    _passwordController = TextEditingController(text: source?.password ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _urlController.dispose();
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _testConnection() async {
+    final url = _urlController.text.trim();
+    final username = _usernameController.text.trim();
+    if (url.isEmpty || username.isEmpty) {
+      _showInlineError(context, S.of(context).mediaSourceFillRequired);
+      return;
+    }
+    setState(() {
+      _testing = true;
+      _testMessage = null;
+    });
+    try {
+      final error = await widget.onTestConnection(
+        url: url,
+        username: username,
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testSucceeded = error == null;
+        _testMessage = error == null
+            ? S.of(context).mediaSourceTestConnectionSuccess
+            : S.of(context).mediaSourceTestConnectionFailed(error);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testSucceeded = false;
+        _testMessage = S.of(context).mediaSourceTestConnectionFailed(
+              error.toString().replaceFirst('Exception: ', ''),
+            );
+      });
+    }
+  }
+
+  void _save() {
+    final name = _nameController.text.trim();
+    final url = _urlController.text.trim();
+    final username = _usernameController.text.trim();
+    if (name.isEmpty || url.isEmpty || username.isEmpty) {
+      _showInlineError(context, S.of(context).mediaSourceFillRequired);
+      return;
+    }
+    Navigator.pop(
+      context,
+      EmbySourceFormData(
+        name: name,
+        url: url,
+        username: username,
+        password: _passwordController.text,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final l = S.of(context);
+    return AlertDialog(
+      backgroundColor: scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+      ),
+      title: Text(
+        _isEdit ? l.embyEditServer : l.embyAddServer,
+        style: TextStyle(color: scheme.onSurface),
+      ),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _dialogField(
+                _nameController,
+                l.embyServerName,
+                l.embyServerNameHint,
+              ),
+              const SizedBox(height: DesignSystem.space4),
+              _dialogField(
+                _urlController,
+                l.embyServerAddress,
+                'https://your-server:8096',
+              ),
+              const SizedBox(height: DesignSystem.space4),
+              _dialogField(_usernameController, l.embyUsername, ''),
+              const SizedBox(height: DesignSystem.space4),
+              _dialogField(
+                _passwordController,
+                l.embyPassword,
+                '',
+                obscure: true,
+              ),
+              const SizedBox(height: DesignSystem.space2),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  l.mediaSourceSaveWithoutTesting,
+                  style: TextStyle(
+                    fontSize: DesignSystem.textXs,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (_testMessage != null) ...[
+                const SizedBox(height: DesignSystem.space3),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(DesignSystem.space3),
+                  decoration: BoxDecoration(
+                    color:
+                        (_testSucceeded == true ? scheme.primary : scheme.error)
+                            .withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(DesignSystem.radiusSm),
+                    border: Border.all(
+                      color: (_testSucceeded == true
+                              ? scheme.primary
+                              : scheme.error)
+                          .withValues(alpha: 0.24),
+                    ),
+                  ),
+                  child: Text(
+                    _testMessage!,
+                    style: TextStyle(
+                      color: _testSucceeded == true
+                          ? scheme.primary
+                          : scheme.error,
+                      fontSize: DesignSystem.textSm,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: _testing ? null : _testConnection,
+          icon: _testing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.network_check, size: 18),
+          label: Text(_testing
+              ? l.mediaSourceTestingConnection
+              : l.mediaSourceTestConnection),
+        ),
+        TextButton(
+          onPressed: _testing ? null : () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          onPressed: _testing ? null : _save,
+          child: Text(_isEdit ? l.save : l.add),
+        ),
+      ],
+    );
+  }
 }
 
 Future<NetworkSourceFormData?> showNetworkSourceDialog(
@@ -308,7 +474,9 @@ Future<NetworkSourceFormData?> showNetworkSourceDialog(
             borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
           ),
           title: Text(
-            isEdit ? S.of(context).mediaSourceEdit : S.of(context).mediaSourceAdd,
+            isEdit
+                ? S.of(context).mediaSourceEdit
+                : S.of(context).mediaSourceAdd,
             style: TextStyle(color: scheme.onSurface),
           ),
           content: SizedBox(
@@ -317,9 +485,11 @@ Future<NetworkSourceFormData?> showNetworkSourceDialog(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _dialogField(nameCtrl, S.of(context).embyServerName, S.of(context).mediaSourceNameHint),
+                  _dialogField(nameCtrl, S.of(context).embyServerName,
+                      S.of(context).mediaSourceNameHint),
                   const SizedBox(height: DesignSystem.space4),
-                  _dialogField(hostCtrl, S.of(context).mediaSourceHostAddress, '192.168.1.100'),
+                  _dialogField(hostCtrl, S.of(context).mediaSourceHostAddress,
+                      '192.168.1.100'),
                   const SizedBox(height: DesignSystem.space4),
                   _dialogField(
                     portCtrl,
@@ -330,12 +500,17 @@ Future<NetworkSourceFormData?> showNetworkSourceDialog(
                   const SizedBox(height: DesignSystem.space4),
                   _dialogField(userCtrl, S.of(context).embyUsername, ''),
                   const SizedBox(height: DesignSystem.space4),
-                  _dialogField(passCtrl, S.of(context).embyPassword, '', obscure: true),
+                  _dialogField(passCtrl, S.of(context).embyPassword, '',
+                      obscure: true),
                   if (type == SourceType.smb) ...[
                     const SizedBox(height: DesignSystem.space4),
-                    _dialogField(shareNameCtrl, S.of(context).mediaSourceShareName, S.of(context).mediaSourceShareNameHint),
+                    _dialogField(
+                        shareNameCtrl,
+                        S.of(context).mediaSourceShareName,
+                        S.of(context).mediaSourceShareNameHint),
                     const SizedBox(height: DesignSystem.space4),
-                    _dialogField(workgroupCtrl, S.of(context).mediaSourceWorkgroup, 'WORKGROUP'),
+                    _dialogField(workgroupCtrl,
+                        S.of(context).mediaSourceWorkgroup, 'WORKGROUP'),
                   ],
                   CheckboxListTile(
                     value: savePassword,
@@ -370,7 +545,8 @@ Future<NetworkSourceFormData?> showNetworkSourceDialog(
                   _showInlineError(ctx, S.of(ctx).mediaSourceFillRequired);
                   return;
                 }
-                if (type == SourceType.smb && shareNameCtrl.text.trim().isEmpty) {
+                if (type == SourceType.smb &&
+                    shareNameCtrl.text.trim().isEmpty) {
                   _showInlineError(ctx, S.of(ctx).mediaSourceEnterShareName);
                   return;
                 }

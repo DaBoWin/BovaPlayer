@@ -5,78 +5,358 @@ import '../../../core/providers/locale_provider.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/design_system.dart';
+import '../../../player/player_settings_page.dart';
 import '../../auth/presentation/pages/pricing_page.dart';
+import '../../content_sources/models/content_source.dart';
+import '../../content_sources/services/content_source_store.dart';
+import '../../quark/pages/quark_settings_tab.dart';
+import '../../quark/services/quark_auth_service.dart';
+import '../widgets/content_source_manager_tab.dart';
+import '../widgets/tmdb_credential_settings.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
 import '../../../l10n/generated/app_localizations.dart';
 
-/// 设置页面 — 外观（主题 + 语言）
+/// 设置页面 — 通用设置 + 多类型内容源 Tab 管理
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, this.embedded = false});
+  const SettingsPage({
+    super.key,
+    this.embedded = false,
+    this.initialTabIndex = 0,
+  });
 
   final bool embedded;
+  final int initialTabIndex;
 
   @override
   Widget build(BuildContext context) {
     final l = S.of(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isCyberpunk =
-        context.watch<ThemeProvider>().themeMode == AppThemeMode.cyberpunk;
-    final isSweetieSettings = context.watch<ThemeProvider>().themeMode == AppThemeMode.sweetiePro;
+    final themeMode = context.watch<ThemeProvider>().themeMode;
+    final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
+    final isSweetieSettings = themeMode == AppThemeMode.sweetiePro;
     final isSpecialSettings = isCyberpunk || isSweetieSettings;
+    final specialColor =
+        isSweetieSettings ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
+    final sourceStore = ContentSourceStore.instance;
 
-    final content = SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        DesignSystem.isMobile(context) ? DesignSystem.space4 : DesignSystem.space6,
-        DesignSystem.space4,
-        DesignSystem.isMobile(context) ? DesignSystem.space4 : DesignSystem.space6,
-        DesignSystem.space8,
+    Widget buildGeneralTab(BuildContext tabContext) {
+      return SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          DesignSystem.isMobile(context)
+              ? DesignSystem.space4
+              : DesignSystem.space6,
+          DesignSystem.space4,
+          DesignSystem.isMobile(context)
+              ? DesignSystem.space4
+              : DesignSystem.space6,
+          DesignSystem.space8,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: DesignSystem.isDesktop(context) ? 640 : 520,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // --- 主题选择 ---
+                _SectionPanel(
+                  isSpecial: isSpecialSettings,
+                  specialColor: specialColor,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SectionHeader(
+                        icon: Icons.palette_outlined,
+                        title: l.settingsTheme,
+                        isSpecial: isSpecialSettings,
+                        specialColor: specialColor,
+                      ),
+                      const SizedBox(height: DesignSystem.space4),
+                      _ThemeSelector(isCyberpunk: isCyberpunk),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: DesignSystem.space4),
+
+                // --- 语言选择 ---
+                _SectionPanel(
+                  isSpecial: isSpecialSettings,
+                  specialColor: specialColor,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SectionHeader(
+                        icon: Icons.language_rounded,
+                        title: l.settingsLanguage,
+                        isSpecial: isSpecialSettings,
+                        specialColor: specialColor,
+                      ),
+                      const SizedBox(height: DesignSystem.space4),
+                      _LanguageSelector(
+                        isSpecial: isSpecialSettings,
+                        specialColor: specialColor,
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: DesignSystem.space4),
+
+                // --- 播放器与音频设置入口 ---
+                _SectionPanel(
+                  isSpecial: isSpecialSettings,
+                  specialColor: specialColor,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SectionHeader(
+                        icon: Icons.tune_rounded,
+                        title: l.settingsPlaybackAudio,
+                        isSpecial: isSpecialSettings,
+                        specialColor: specialColor,
+                      ),
+                      const SizedBox(height: DesignSystem.space3),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            l.settingsPlaybackAudioTitle,
+                            style: TextStyle(
+                              fontSize: DesignSystem.textBase,
+                              fontWeight: DesignSystem.weightMedium,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                          subtitle: Text(
+                            l.settingsPlaybackAudioSubtitle,
+                            style: TextStyle(
+                              fontSize: DesignSystem.textXs,
+                              color:
+                                  colorScheme.onSurface.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: colorScheme.onSurface.withValues(alpha: 0.5),
+                          ),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const PlayerSettingsPage(),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: DesignSystem.space4),
+
+                // --- 多源配置快速入口 ---
+                _SectionPanel(
+                  isSpecial: isSpecialSettings,
+                  specialColor: specialColor,
+                  child: ListenableBuilder(
+                    listenable: sourceStore,
+                    builder: (context, _) {
+                      final types = [
+                        (ContentSourceType.json, 1),
+                        (ContentSourceType.js, 2),
+                        (ContentSourceType.vod, 3),
+                        (ContentSourceType.m3u, 4),
+                      ];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _SectionHeader(
+                            icon: Icons.hub_outlined,
+                            title: '内容源管理',
+                            isSpecial: isSpecialSettings,
+                            specialColor: specialColor,
+                          ),
+                          const SizedBox(height: DesignSystem.space2),
+                          ...types.map((entry) {
+                            final type = entry.$1;
+                            final tabIndex = entry.$2;
+                            final count = sourceStore.sourcesOfType(type).length;
+                            return Material(
+                              type: MaterialType.transparency,
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(
+                                  type.icon,
+                                  color: isSpecialSettings
+                                      ? specialColor
+                                      : colorScheme.primary,
+                                ),
+                                title: Text(
+                                  '管理${type.title}',
+                                  style: TextStyle(
+                                    fontSize: DesignSystem.textBase,
+                                    fontWeight: DesignSystem.weightMedium,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '$count 个已添加',
+                                  style: TextStyle(
+                                    fontSize: DesignSystem.textXs,
+                                    color: colorScheme.onSurface
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                ),
+                                trailing: Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: colorScheme.onSurface
+                                      .withValues(alpha: 0.5),
+                                ),
+                                onTap: () => DefaultTabController.of(tabContext)
+                                    .animateTo(tabIndex),
+                              ),
+                            );
+                          }),
+                          Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                Icons.cloud_done_outlined,
+                                color: isSpecialSettings
+                                    ? specialColor
+                                    : colorScheme.primary,
+                              ),
+                              title: Text(
+                                '夸克网盘',
+                                style: TextStyle(
+                                  fontSize: DesignSystem.textBase,
+                                  fontWeight: DesignSystem.weightMedium,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              subtitle: ListenableBuilder(
+                                listenable: QuarkAuthService.instance,
+                                builder: (context, _) => Text(
+                                  QuarkAuthService.instance.isLoggedIn
+                                      ? '已登录：${QuarkAuthService.instance.account?.nickname ?? '夸克账号'}'
+                                      : '未登录（点击登录以播放玩偶4K / 夸克资源）',
+                                  style: TextStyle(
+                                    fontSize: DesignSystem.textXs,
+                                    color: colorScheme.onSurface
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                ),
+                              ),
+                              trailing: Icon(
+                                Icons.chevron_right_rounded,
+                                color: colorScheme.onSurface
+                                    .withValues(alpha: 0.5),
+                              ),
+                              onTap: () =>
+                                  DefaultTabController.of(tabContext).animateTo(5),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+
+                const SizedBox(height: DesignSystem.space4),
+
+                // --- TMDB 凭证（每个用户可自行配置）---
+                _SectionPanel(
+                  isSpecial: isSpecialSettings,
+                  specialColor: specialColor,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SectionHeader(
+                        icon: Icons.movie_filter_outlined,
+                        title: l.settingsTmdbTitle,
+                        isSpecial: isSpecialSettings,
+                        specialColor: specialColor,
+                      ),
+                      const SizedBox(height: DesignSystem.space4),
+                      TmdbCredentialSettings(
+                        userId: context.watch<AuthProvider>().user?.id,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final safeInitialTab = initialTabIndex.clamp(0, 5);
+    final tabBar = Container(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: colorScheme.outline.withValues(alpha: 0.14),
+          ),
+        ),
       ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: DesignSystem.isDesktop(context) ? 640 : 520,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // --- 主题选择 ---
-              _SectionPanel(
-                isCyberpunk: isSpecialSettings,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: TabBar(
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        labelColor: isSpecialSettings ? specialColor : colorScheme.primary,
+        unselectedLabelColor: colorScheme.onSurface.withValues(alpha: 0.62),
+        indicatorColor: isSpecialSettings ? specialColor : colorScheme.primary,
+        tabs: const [
+          Tab(text: '通用设置'),
+          Tab(text: 'JSON 网页源'),
+          Tab(text: 'JS 内容源'),
+          Tab(text: 'VOD 内容源'),
+          Tab(text: 'M3U 直播源'),
+          Tab(text: '夸克网盘'),
+        ],
+      ),
+    );
+
+    final content = DefaultTabController(
+      length: 6,
+      initialIndex: safeInitialTab,
+      child: Builder(
+        builder: (tabContext) => Column(
+          children: [
+            tabBar,
+            Expanded(
+              child: ListenableBuilder(
+                listenable: sourceStore,
+                builder: (context, _) => TabBarView(
                   children: [
-                    _SectionHeader(
-                      icon: Icons.palette_outlined,
-                      title: l.settingsTheme,
-                      isCyberpunk: isSpecialSettings,
+                    buildGeneralTab(tabContext),
+                    ContentSourceManagerTab(
+                      type: ContentSourceType.json,
+                      store: sourceStore,
                     ),
-                    const SizedBox(height: DesignSystem.space4),
-                    _ThemeSelector(isCyberpunk: isSpecialSettings),
+                    ContentSourceManagerTab(
+                      type: ContentSourceType.js,
+                      store: sourceStore,
+                    ),
+                    ContentSourceManagerTab(
+                      type: ContentSourceType.vod,
+                      store: sourceStore,
+                    ),
+                    ContentSourceManagerTab(
+                      type: ContentSourceType.m3u,
+                      store: sourceStore,
+                    ),
+                    const QuarkSettingsTab(),
                   ],
                 ),
               ),
-
-              const SizedBox(height: DesignSystem.space4),
-
-              // --- 语言选择 ---
-              _SectionPanel(
-                isCyberpunk: isSpecialSettings,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SectionHeader(
-                      icon: Icons.language_rounded,
-                      title: l.settingsLanguage,
-                      isCyberpunk: isSpecialSettings,
-                    ),
-                    const SizedBox(height: DesignSystem.space4),
-                    _LanguageSelector(isCyberpunk: isSpecialSettings),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -104,7 +384,7 @@ class SettingsPage extends StatelessWidget {
             fontSize: DesignSystem.textLg,
             fontWeight: DesignSystem.weightSemibold,
             color: colorScheme.onSurface,
-            letterSpacing: -0.3,
+            letterSpacing: 0,
           ),
         ),
       ),
@@ -116,10 +396,15 @@ class SettingsPage extends StatelessWidget {
 // ─── 区块面板 ───
 
 class _SectionPanel extends StatelessWidget {
-  const _SectionPanel({required this.child, required this.isCyberpunk});
+  const _SectionPanel({
+    required this.child,
+    required this.isSpecial,
+    required this.specialColor,
+  });
 
   final Widget child;
-  final bool isCyberpunk;
+  final bool isSpecial;
+  final Color specialColor;
 
   @override
   Widget build(BuildContext context) {
@@ -131,22 +416,26 @@ class _SectionPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: isDark
             ? theme.colorScheme.surfaceContainerHighest
-            : Colors.white,
+            : theme.colorScheme.surfaceContainerHighest ==
+                    DesignSystem.neutral100
+                ? Colors.white
+                : theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
         border: Border.all(
-          color: isCyberpunk
-              ? AppTheme.cyberNeon.withValues(alpha: 0.15)
+          color: isSpecial
+              ? specialColor.withValues(alpha: 0.2)
               : (isDark ? const Color(0xFF2A2A30) : const Color(0xFFE7EAF0)),
         ),
-        boxShadow: isCyberpunk
+        boxShadow: isSpecial
             ? [
                 BoxShadow(
-                  color: AppTheme.cyberNeon.withValues(alpha: 0.05),
+                  color: specialColor.withValues(alpha: 0.06),
                   blurRadius: 20,
                   offset: const Offset(0, 4),
                 ),
               ]
-            : DesignSystem.shadowSm,      ),
+            : DesignSystem.shadowSm,
+      ),
       child: child,
     );
   }
@@ -158,19 +447,19 @@ class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     required this.icon,
     required this.title,
-    required this.isCyberpunk,
+    required this.isSpecial,
+    required this.specialColor,
   });
 
   final IconData icon;
   final String title;
-  final bool isCyberpunk;
+  final bool isSpecial;
+  final Color specialColor;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accentColor = isCyberpunk
-        ? AppTheme.cyberNeon
-        : theme.colorScheme.primary;
+    final accentColor = isSpecial ? specialColor : theme.colorScheme.primary;
 
     return Row(
       children: [
@@ -217,13 +506,13 @@ class _ThemeSelector extends StatelessWidget {
         mode: AppThemeMode.light,
         label: l.settingsThemeLight,
         icon: Icons.light_mode_rounded,
-        colors: const [Color(0xFFFAFAF9), Color(0xFFE11D48)],
+        colors: const [Color(0xFFFAFAF9), DesignSystem.brandPrimary],
       ),
       _ThemeOption(
         mode: AppThemeMode.dark,
         label: l.settingsThemeDark,
         icon: Icons.dark_mode_rounded,
-        colors: const [Color(0xFF0F0F11), Color(0xFFE11D48)],
+        colors: const [Color(0xFF0F0F11), DesignSystem.brandPrimary],
       ),
       _ThemeOption(
         mode: AppThemeMode.cyberpunk,
@@ -234,9 +523,9 @@ class _ThemeSelector extends StatelessWidget {
         specialLabel: 'PRO',
         specialColor: AppTheme.cyberNeon,
       ),
-      const _ThemeOption(
+      _ThemeOption(
         mode: AppThemeMode.sweetiePro,
-        label: '小蜜 Pro',
+        label: l.settingsThemeSweetiePro,
         icon: Icons.favorite_rounded,
         colors: [
           AppTheme.sweetieBg,
@@ -306,7 +595,7 @@ Future<bool?> _showProThemeDialog(BuildContext context, _ThemeOption option) {
         ],
       ),
       content: Text(
-        '该主题仅限 Pro 或永久会员设置，升级后即可使用 ${option.label}。',
+        l.settingsProThemeLockedMessage(option.label),
         style: TextStyle(
           fontSize: DesignSystem.textSm,
           color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
@@ -324,7 +613,7 @@ Future<bool?> _showProThemeDialog(BuildContext context, _ThemeOption option) {
             backgroundColor: option.specialColor,
             foregroundColor: Colors.white,
           ),
-          child: const Text('查看会员方案'),
+          child: Text(l.settingsViewPlans),
         ),
       ],
     ),
@@ -376,7 +665,9 @@ class _ThemeOptionCard extends StatelessWidget {
     if (isSelected) {
       borderColor = isCyberpunk
           ? AppTheme.cyberNeon
-          : (option.isSpecial ? option.specialColor : theme.colorScheme.primary);
+          : (option.isSpecial
+              ? option.specialColor
+              : theme.colorScheme.primary);
     } else {
       borderColor = isDark ? const Color(0xFF2A2A30) : const Color(0xFFE7EAF0);
     }
@@ -474,7 +765,9 @@ class _ThemeOptionCard extends StatelessWidget {
                 Icon(
                   option.icon,
                   size: 16,
-                  color: isSelected ? accentColor : theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  color: isSelected
+                      ? accentColor
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.6),
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -484,12 +777,15 @@ class _ThemeOptionCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: DesignSystem.textSm,
-                      fontWeight: isSelected ? DesignSystem.weightSemibold : DesignSystem.weightMedium,
+                      fontWeight: isSelected
+                          ? DesignSystem.weightSemibold
+                          : DesignSystem.weightMedium,
                       color: isLocked
                           ? theme.colorScheme.onSurface.withValues(alpha: 0.78)
                           : isSelected
-                          ? accentColor
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                              ? accentColor
+                              : theme.colorScheme.onSurface
+                                  .withValues(alpha: 0.7),
                     ),
                   ),
                 ),
@@ -516,9 +812,13 @@ class _ThemeOptionCard extends StatelessWidget {
 // ─── 语言选择器 ───
 
 class _LanguageSelector extends StatelessWidget {
-  const _LanguageSelector({required this.isCyberpunk});
+  const _LanguageSelector({
+    required this.isSpecial,
+    required this.specialColor,
+  });
 
-  final bool isCyberpunk;
+  final bool isSpecial;
+  final Color specialColor;
 
   @override
   Widget build(BuildContext context) {
@@ -528,8 +828,10 @@ class _LanguageSelector extends StatelessWidget {
         Localizations.localeOf(context).languageCode;
 
     final options = [
-      _LanguageOption(locale: const Locale('en'), label: l.settingsLanguageEn, flag: 'EN'),
-      _LanguageOption(locale: const Locale('zh'), label: l.settingsLanguageZh, flag: 'ZH'),
+      _LanguageOption(
+          locale: const Locale('en'), label: l.settingsLanguageEn, flag: 'EN'),
+      _LanguageOption(
+          locale: const Locale('zh'), label: l.settingsLanguageZh, flag: 'ZH'),
     ];
 
     return Column(
@@ -540,7 +842,8 @@ class _LanguageSelector extends StatelessWidget {
           child: _LanguageOptionTile(
             option: opt,
             isSelected: isSelected,
-            isCyberpunk: isCyberpunk,
+            isSpecial: isSpecial,
+            specialColor: specialColor,
             onTap: () => localeProvider.setLocale(opt.locale),
           ),
         );
@@ -565,21 +868,22 @@ class _LanguageOptionTile extends StatelessWidget {
   const _LanguageOptionTile({
     required this.option,
     required this.isSelected,
-    required this.isCyberpunk,
+    required this.isSpecial,
+    required this.specialColor,
     required this.onTap,
   });
 
   final _LanguageOption option;
   final bool isSelected;
-  final bool isCyberpunk;
+  final bool isSpecial;
+  final Color specialColor;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final accentColor =
-        isCyberpunk ? AppTheme.cyberNeon : theme.colorScheme.primary;
+    final accentColor = isSpecial ? specialColor : theme.colorScheme.primary;
 
     return GestureDetector(
       onTap: onTap,
@@ -609,7 +913,9 @@ class _LanguageOptionTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isSelected
                     ? accentColor.withValues(alpha: 0.15)
-                    : (isDark ? const Color(0xFF222228) : const Color(0xFFF1F3F5)),
+                    : (isDark
+                        ? const Color(0xFF222228)
+                        : const Color(0xFFF1F3F5)),
                 borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
               ),
               child: Center(
@@ -635,9 +941,7 @@ class _LanguageOptionTile extends StatelessWidget {
                   fontWeight: isSelected
                       ? DesignSystem.weightSemibold
                       : DesignSystem.weightMedium,
-                  color: isSelected
-                      ? accentColor
-                      : theme.colorScheme.onSurface,
+                  color: isSelected ? accentColor : theme.colorScheme.onSurface,
                 ),
               ),
             ),

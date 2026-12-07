@@ -71,9 +71,7 @@ class DanmakuApiService {
       
       if (response.statusCode == 200) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
-        
-        print('[弹幕API] 📦 响应数据: ${jsonEncode(data)}');
-        
+
         if (data['success'] == true) {
           final matches = data['matches'] as List?;
           if (matches != null && matches.isNotEmpty) {
@@ -114,9 +112,7 @@ class DanmakuApiService {
       
       if (response.statusCode == 200) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
-        
-        print('[弹幕API] 📦 响应数据: ${jsonEncode(data)}');
-        
+
         final comments = data['comments'] as List?;
         if (comments != null && comments.isNotEmpty) {
           print('[弹幕API] ✅ 解析 ${comments.length} 条弹幕');

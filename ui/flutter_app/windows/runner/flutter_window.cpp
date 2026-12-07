@@ -1,6 +1,9 @@
 #include "flutter_window.h"
 
+#include <iostream>
+#include <mutex>
 #include <optional>
+#include <vector>
 
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
@@ -8,6 +11,15 @@
 #include <desktop_multi_window/desktop_multi_window_plugin.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "network_speed_channel.h"
+
+namespace {
+
+std::mutex g_subwindow_channels_mutex;
+std::vector<std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>>
+    g_subwindow_channels;
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -55,12 +67,31 @@ bool FlutterWindow::OnCreate() {
         }
         result->NotImplemented();
       });
+  webox_js_runtime_ = std::make_unique<WeBoxJsRuntime>(GetHandle());
+  webox_js_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "com.bovaplayer/webox_js",
+          &flutter::StandardMethodCodec::GetInstance());
+  webox_js_channel_->SetMethodCallHandler(
+      [this](const auto& call, auto result) {
+        if (webox_js_runtime_) {
+          webox_js_runtime_->HandleMethodCall(call, std::move(result));
+        } else {
+          result->Error("DISPOSED", "WeBoxJsRuntime unavailable");
+        }
+      });
+  network_speed_channel_ =
+      CreateNetworkSpeedChannel(flutter_controller_->engine()->messenger());
   RegisterPlugins(flutter_controller_->engine());
   DesktopMultiWindowSetWindowCreatedCallback([](void *controller) {
     auto *flutter_view_controller =
         reinterpret_cast<flutter::FlutterViewController *>(controller);
     auto *registry = flutter_view_controller->engine();
     RegisterPlugins(registry);
+    auto speed_channel = CreateNetworkSpeedChannel(registry->messenger());
+    std::lock_guard<std::mutex> lock(g_subwindow_channels_mutex);
+    g_subwindow_channels.push_back(std::move(speed_channel));
   });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -77,6 +108,20 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (network_speed_channel_) {
+    network_speed_channel_.reset();
+  }
+  {
+    std::lock_guard<std::mutex> lock(g_subwindow_channels_mutex);
+    g_subwindow_channels.clear();
+  }
+  if (webox_js_channel_) {
+    webox_js_channel_.reset();
+  }
+  if (webox_js_runtime_) {
+    webox_js_runtime_->Dispose();
+    webox_js_runtime_.reset();
+  }
   if (window_control_channel_) {
     window_control_channel_.reset();
   }
@@ -91,6 +136,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (webox_js_runtime_ &&
+      webox_js_runtime_->HandleWindowMessage(message, wparam, lparam)) {
+    return 0;
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

@@ -40,7 +40,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             color: DesignSystem.neutral900,
             fontSize: DesignSystem.textLg,
             fontWeight: DesignSystem.weightSemibold,
-            letterSpacing: -0.3,
+            letterSpacing: 0,
           ),
         );
 

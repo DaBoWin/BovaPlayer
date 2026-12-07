@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/design_system.dart';
+import '../../../../core/widgets/bova_brand_mark.dart';
 import '../../../../core/widgets/bova_button.dart';
 import '../../../../core/widgets/bova_text_field.dart';
 import '../../../../l10n/generated/app_localizations.dart';
@@ -101,18 +102,8 @@ class _LoginPageRedesignState extends State<LoginPageRedesign>
     if (success) {
       _showSnackBar(S.of(context).authLoginSuccess, isError: false);
     } else {
-      _showSnackBar(authProvider.errorMessage ?? S.of(context).authLoginFailed, isError: true);
-    }
-  }
-
-  Future<void> _handleGitHubLogin() async {
-    setState(() => _isLoading = true);
-    final authProvider = context.read<AuthProvider>();
-    final success = await authProvider.loginWithGitHub();
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-    if (!success) {
-      _showSnackBar(authProvider.errorMessage ?? S.of(context).authGitHubLoginFailed, isError: true);
+      _showSnackBar(authProvider.errorMessage ?? S.of(context).authLoginFailed,
+          isError: true);
     }
   }
 
@@ -140,12 +131,9 @@ class _LoginPageRedesignState extends State<LoginPageRedesign>
       title: 'BovaPlayer',
       subtitle: '',
       icon: Icons.play_circle_outline_rounded,
-      heroGraphic: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Image.asset(
-          'assets/icon.png',
-          fit: BoxFit.contain,
-        ),
+      heroGraphic: const Padding(
+        padding: EdgeInsets.all(10),
+        child: BovaBrandMark(size: 192),
       ),
       facts: const [],
       child: FadeTransition(
@@ -273,33 +261,6 @@ class _LoginPageRedesignState extends State<LoginPageRedesign>
                   isLoading: _isLoading,
                   isFullWidth: true,
                   size: BovaButtonSize.large,
-                ),
-                const SizedBox(height: DesignSystem.space4),
-                Row(
-                  children: [
-                    const Expanded(child: Divider(color: DesignSystem.neutral200)),
-                    Padding(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: DesignSystem.space3),
-                      child: Text(
-                        S.of(context).authOrThirdParty,
-                        style: const TextStyle(
-                          fontSize: DesignSystem.textSm,
-                          color: DesignSystem.neutral500,
-                        ),
-                      ),
-                    ),
-                    const Expanded(child: Divider(color: DesignSystem.neutral200)),
-                  ],
-                ),
-                const SizedBox(height: DesignSystem.space4),
-                BovaButton(
-                  text: S.of(context).authGitHubLogin,
-                  icon: Icons.code_rounded,
-                  onPressed: _isLoading ? null : _handleGitHubLogin,
-                  style: BovaButtonStyle.secondary,
-                  size: BovaButtonSize.large,
-                  isFullWidth: true,
                 ),
                 const SizedBox(height: DesignSystem.space5),
                 AuthWorkspaceFooterLink(

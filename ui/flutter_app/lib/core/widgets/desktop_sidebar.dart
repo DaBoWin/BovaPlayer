@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../l10n/generated/app_localizations.dart';
-import '../providers/theme_provider.dart';
-import '../theme/app_theme.dart';
-import '../theme/design_system.dart';
+import 'bova_brand_mark.dart';
 
 class DesktopSidebarDestination {
   const DesktopSidebarDestination({
@@ -34,6 +31,7 @@ class DesktopSidebar extends StatelessWidget {
     this.onAccountTap,
     this.onLogoutTap,
     this.onSettingsTap,
+    this.isSettingsSelected = false,
   });
 
   final bool isExpanded;
@@ -46,414 +44,263 @@ class DesktopSidebar extends StatelessWidget {
   final VoidCallback? onLogoutTap;
   final VoidCallback? onSettingsTap;
 
+  /// Selects Settings instead of the current destination while it is open.
+  final bool isSettingsSelected;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final themeMode = context.watch<ThemeProvider>().themeMode;
-    final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
-    final isSweetieSide = themeMode == AppThemeMode.sweetiePro;
-    final isSpecialSide = isCyberpunk || isSweetieSide;
-    final specialNeonSide = isSweetieSide ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
+    final scheme = Theme.of(context).colorScheme;
     final l = S.of(context);
-
-    final sidebarBg = isSpecialSide
-        ? (isSweetieSide ? const Color(0xFFFFF0F5) : const Color(0xFF0E0E1A))
-        : isDark
-            ? const Color(0xFF141418)
-            : const Color(0xFFF4F5F7);
-    final sidebarBorder = isSpecialSide
-        ? specialNeonSide.withValues(alpha: 0.12)
-        : isDark
-            ? const Color(0xFF2A2A30).withValues(alpha: 0.7)
-            : Colors.white.withValues(alpha: 0.7);
-    final menuIconColor = isSpecialSide
-        ? specialNeonSide.withValues(alpha: 0.6)
-        : isDark
-            ? const Color(0xFF8888A0)
-            : const Color(0xFF6B7280);
+    final hasFooter =
+        onAccountTap != null || onSettingsTap != null || onLogoutTap != null;
+    final accountLabel =
+        profileName.trim().isEmpty ? l.navAccount : profileName;
+    final accountTooltip = [
+      l.navAccount,
+      if (profileName.trim().isNotEmpty) profileName,
+      if (profileSubtitle.trim().isNotEmpty) profileSubtitle,
+    ].join(' · ');
 
     return AnimatedContainer(
-      duration: DesignSystem.durationSlow,
-      curve: DesignSystem.easeOutQuart,
-      width: isExpanded ? 276 : 104,
-      padding: EdgeInsets.fromLTRB(
-          isExpanded ? 16 : 12, 18, isExpanded ? 16 : 12, 16),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      width: isExpanded ? 180 : 64,
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: sidebarBg,
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: sidebarBorder),
+        color: scheme.surface,
+        border: Border(
+          right:
+              BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Align(
-            alignment: isExpanded ? Alignment.centerRight : Alignment.center,
-            child: IconButton(
-              onPressed: onToggle,
-              icon: Icon(
-                isExpanded ? Icons.menu_open_rounded : Icons.menu_rounded,
-                color: menuIconColor,
-              ),
-              tooltip: isExpanded ? l.sidebarCollapse : l.sidebarExpand,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          primary: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight:
+                  constraints.hasBoundedHeight ? constraints.maxHeight : 0,
+            ),
+            // Space the footer to the bottom when there is room. The entire
+            // rail scrolls together on short windows, including every action.
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: 36,
+                      child: Row(
+                        children: [
+                          const BovaBrandMark(size: 18),
+                          if (isExpanded) ...[
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                'BovaPlayer',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: scheme.onSurface,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ] else
+                            const Spacer(),
+                          IconButton(
+                            onPressed: onToggle,
+                            tooltip: isExpanded
+                                ? l.sidebarCollapse
+                                : l.sidebarExpand,
+                            style: IconButton.styleFrom(
+                              foregroundColor: scheme.onSurfaceVariant,
+                              fixedSize: const Size(24, 32),
+                              minimumSize: const Size(24, 32),
+                              padding: EdgeInsets.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                            icon: Icon(
+                              isExpanded
+                                  ? Icons.menu_open_rounded
+                                  : Icons.menu_rounded,
+                              size: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (var index = 0;
+                        index < destinations.length;
+                        index++) ...[
+                      if (index > 0) const SizedBox(height: 2),
+                      _SidebarMenuRow(
+                        label: destinations[index].label,
+                        leading: Icon(
+                          destinations[index].isSelected && !isSettingsSelected
+                              ? destinations[index].activeIcon
+                              : destinations[index].icon,
+                        ),
+                        isSelected: destinations[index].isSelected &&
+                            !isSettingsSelected,
+                        isExpanded: isExpanded,
+                        onTap: destinations[index].onTap,
+                      ),
+                    ],
+                  ],
+                ),
+                if (hasFooter)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: scheme.outlineVariant.withValues(alpha: 0.5),
+                        ),
+                        const SizedBox(height: 6),
+                        if (onAccountTap != null) ...[
+                          _SidebarMenuRow(
+                            label: accountLabel,
+                            tooltip: accountTooltip,
+                            leading: SizedBox.square(
+                              dimension: 24,
+                              child: ClipOval(
+                                child: FittedBox(
+                                  fit: BoxFit.cover,
+                                  child: avatar,
+                                ),
+                              ),
+                            ),
+                            isExpanded: isExpanded,
+                            onTap: onAccountTap!,
+                          ),
+                          if (onSettingsTap != null || onLogoutTap != null)
+                            const SizedBox(height: 2),
+                        ],
+                        if (onSettingsTap != null) ...[
+                          _SidebarMenuRow(
+                            label: l.settingsTitle,
+                            leading: Icon(isSettingsSelected
+                                ? Icons.settings_rounded
+                                : Icons.settings_outlined),
+                            isExpanded: isExpanded,
+                            isSelected: isSettingsSelected,
+                            onTap: onSettingsTap!,
+                          ),
+                          if (onLogoutTap != null) const SizedBox(height: 2),
+                        ],
+                        if (onLogoutTap != null)
+                          _SidebarMenuRow(
+                            label: l.sidebarSignOut,
+                            leading: const Icon(Icons.logout_rounded),
+                            isExpanded: isExpanded,
+                            onTap: onLogoutTap!,
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          _SidebarProfileCard(
-            isExpanded: isExpanded,
-            profileName: profileName,
-            profileSubtitle: profileSubtitle,
-            avatar: avatar,
-          ),
-          const SizedBox(height: 28),
-          Expanded(
-            child: ListView.separated(
-              padding: EdgeInsets.zero,
-              itemBuilder: (context, index) => _SidebarDestinationTile(
-                destination: destinations[index],
-                isExpanded: isExpanded,
-              ),
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemCount: destinations.length,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (onSettingsTap != null)
-            _SidebarFooterAction(
-              icon: Icons.settings_outlined,
-              label: l.settingsTitle,
-              isExpanded: isExpanded,
-              onTap: onSettingsTap!,
-            ),
-          if (onSettingsTap != null) const SizedBox(height: 8),
-          if (onLogoutTap != null)
-            _SidebarFooterAction(
-              icon: Icons.logout_rounded,
-              label: l.sidebarSignOut,
-              isExpanded: isExpanded,
-              onTap: onLogoutTap!,
-              destructive: true,
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _SidebarProfileCard extends StatelessWidget {
-  const _SidebarProfileCard({
+/// The same compact row is used by navigation, account and footer actions.
+class _SidebarMenuRow extends StatelessWidget {
+  const _SidebarMenuRow({
+    required this.label,
+    required this.leading,
     required this.isExpanded,
-    required this.profileName,
-    required this.profileSubtitle,
-    required this.avatar,
+    required this.onTap,
+    this.isSelected = false,
+    this.tooltip,
   });
 
+  final String label;
+  final Widget leading;
   final bool isExpanded;
-  final String profileName;
-  final String profileSubtitle;
-  final Widget avatar;
+  final VoidCallback onTap;
+  final bool isSelected;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final themeMode = context.watch<ThemeProvider>().themeMode;
-    final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
-    final isSweetieProfile = themeMode == AppThemeMode.sweetiePro;
-    final isSpecialProfile = isCyberpunk || isSweetieProfile;
-    final specialNeonProfile = isSweetieProfile ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
-    final specialCardProfile = isSweetieProfile ? AppTheme.sweetieCard : AppTheme.cyberCard;
+    final scheme = Theme.of(context).colorScheme;
+    final foreground = isSelected ? scheme.primary : scheme.onSurfaceVariant;
+    final radius = BorderRadius.circular(8);
 
-    final cardBg = isSpecialProfile
-        ? specialCardProfile.withValues(alpha: 0.9)
-        : isDark
-            ? const Color(0xFF1E1E24).withValues(alpha: 0.9)
-            : Colors.white.withValues(alpha: 0.9);
-    final accentColor = isSpecialProfile ? specialNeonProfile : theme.colorScheme.primary;
-    final subtitleColor = isSpecialProfile
-        ? specialNeonProfile.withValues(alpha: 0.4)
-        : isDark
-            ? const Color(0xFF6B6B75)
-            : DesignSystem.neutral400;
-    final dotBorderColor = isSpecialProfile
-        ? specialCardProfile
-        : isDark
-            ? const Color(0xFF1E1E24)
-            : Colors.white;
-
-    return AnimatedContainer(
-      duration: DesignSystem.durationSlow,
-      curve: DesignSystem.easeOutQuart,
-      padding: EdgeInsets.symmetric(
-          horizontal: isExpanded ? 18 : 6, vertical: isExpanded ? 18 : 8),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(28),
-        border: isSpecialProfile
-            ? Border.all(color: specialNeonProfile.withValues(alpha: 0.1))
-            : null,
-        boxShadow: isSpecialProfile
-            ? [
-                BoxShadow(
-                  color: specialNeonProfile.withValues(alpha: 0.05),
-                  blurRadius: 12,
-                )
-              ]
-            : DesignSystem.shadowSm,
-      ),
-      child: isExpanded
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        ClipOval(
-                            child:
-                                SizedBox(width: 52, height: 52, child: avatar)),
-                        Positioned(
-                          right: -2,
-                          top: -2,
-                          child: Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                        color: isSpecialProfile
-                                  ? specialNeonProfile
-                                  : const Color(0xFFEF4444),
-                              borderRadius: BorderRadius.circular(99),
-                              border:
-                                  Border.all(color: dotBorderColor, width: 2),
+    return Semantics(
+      label: tooltip ?? label,
+      button: true,
+      selected: isSelected,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: tooltip ?? label,
+        excludeFromSemantics: true,
+        child: Material(
+          color: isSelected
+              ? scheme.primary.withValues(alpha: 0.12)
+              : Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            hoverColor: scheme.onSurface.withValues(alpha: 0.05),
+            focusColor: scheme.primary.withValues(alpha: 0.12),
+            child: SizedBox(
+              height: 38,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: IconTheme(
+                  data: IconThemeData(size: 19, color: foreground),
+                  child: Row(
+                    mainAxisAlignment: isExpanded
+                        ? MainAxisAlignment.start
+                        : MainAxisAlignment.center,
+                    children: [
+                      SizedBox.square(
+                        dimension: 24,
+                        child: Center(child: leading),
+                      ),
+                      if (isExpanded) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: foreground,
+                              fontSize: 14,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              height: 1.2,
                             ),
                           ),
                         ),
                       ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  S.of(context).profileGreeting(profileName),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: DesignSystem.weightSemibold,
-                    color: accentColor,
-                    letterSpacing: isSpecialProfile ? 0.5 : -0.5,
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  profileSubtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: DesignSystem.textSm,
-                    color: subtitleColor,
-                  ),
-                ),
-              ],
-            )
-          : Center(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  ClipOval(
-                      child: SizedBox(width: 44, height: 44, child: avatar)),
-                  Positioned(
-                    right: -2,
-                    top: -2,
-                    child: Container(
-                      width: 11,
-                      height: 11,
-                      decoration: BoxDecoration(
-                        color: isSpecialProfile
-                            ? specialNeonProfile
-                            : const Color(0xFFEF4444),
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: dotBorderColor, width: 2),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
-    );
-  }
-}
-
-class _SidebarDestinationTile extends StatelessWidget {
-  const _SidebarDestinationTile({
-    required this.destination,
-    required this.isExpanded,
-  });
-
-  final DesktopSidebarDestination destination;
-  final bool isExpanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final themeMode = context.watch<ThemeProvider>().themeMode;
-    final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
-    final isSweetieTile = themeMode == AppThemeMode.sweetiePro;
-    final isSpecialTile = isCyberpunk || isSweetieTile;
-    final specialNeonTile = isSweetieTile ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
-
-    final accent = isSpecialTile ? specialNeonTile : theme.colorScheme.primary;
-    final inactiveColor = isSpecialTile
-        ? (isSweetieTile ? const Color(0xFF885566) : const Color(0xFF555570))
-        : isDark
-            ? const Color(0xFF6B6B75)
-            : const Color(0xFF9CA3AF);
-    final foreground = destination.isSelected ? accent : inactiveColor;
-    final selectedBg = isSpecialTile
-        ? specialNeonTile.withValues(alpha: 0.08)
-        : isDark
-            ? const Color(0xFF1E1E24)
-            : Colors.white;
-
-    return InkWell(
-      onTap: destination.onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: AnimatedContainer(
-        duration: DesignSystem.durationNormal,
-        curve: DesignSystem.easeOutQuart,
-        height: 54,
-        padding: EdgeInsets.symmetric(horizontal: isExpanded ? 16 : 0),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          color: destination.isSelected ? selectedBg : Colors.transparent,
-          border: destination.isSelected && isSpecialTile
-              ? Border.all(color: specialNeonTile.withValues(alpha: 0.15))
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment:
-              isExpanded ? MainAxisAlignment.start : MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 4,
-              height: destination.isSelected ? 34 : 10,
-              decoration: BoxDecoration(
-                color: destination.isSelected ? accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(99),
-                boxShadow: destination.isSelected && isSpecialTile
-                    ? [
-                        BoxShadow(
-                          color: specialNeonTile.withValues(alpha: 0.4),
-                          blurRadius: 6,
-                        ),
-                      ]
-                    : null,
-              ),
-            ),
-            SizedBox(width: isExpanded ? 14 : 0),
-            Icon(
-              destination.isSelected
-                  ? destination.activeIcon
-                  : destination.icon,
-              size: 22,
-              color: foreground,
-            ),
-            if (isExpanded) ...[
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  destination.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: DesignSystem.textLg,
-                    fontWeight: destination.isSelected
-                        ? DesignSystem.weightSemibold
-                        : DesignSystem.weightMedium,
-                    color: foreground,
-                    letterSpacing: isSpecialTile ? 0.3 : -0.4,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SidebarFooterAction extends StatelessWidget {
-  const _SidebarFooterAction({
-    required this.icon,
-    required this.label,
-    required this.isExpanded,
-    required this.onTap,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool isExpanded;
-  final VoidCallback onTap;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final themeMode = context.watch<ThemeProvider>().themeMode;
-    final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
-    final isSweetieFooter = themeMode == AppThemeMode.sweetiePro;
-    final isSpecialFooter = isCyberpunk || isSweetieFooter;
-    final specialNeonFooter = isSweetieFooter ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
-    final specialCardFooter = isSweetieFooter ? AppTheme.sweetieCard : AppTheme.cyberCard;
-
-    final color = destructive
-        ? (isCyberpunk
-            ? AppTheme.cyberPink
-            : isSweetieFooter
-                ? AppTheme.sweetieHotPink
-                : theme.colorScheme.primary)
-        : isSpecialFooter
-            ? specialNeonFooter.withValues(alpha: 0.6)
-            : isDark
-                ? const Color(0xFF8888A0)
-                : const Color(0xFF6B7280);
-    final bgColor = isSpecialFooter
-        ? specialCardFooter.withValues(alpha: 0.8)
-        : isDark
-            ? const Color(0xFF1E1E24).withValues(alpha: 0.8)
-            : Colors.white.withValues(alpha: 0.8);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        height: 48,
-        padding: EdgeInsets.symmetric(horizontal: isExpanded ? 14 : 0),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: bgColor,
-        ),
-        child: Row(
-          mainAxisAlignment:
-              isExpanded ? MainAxisAlignment.start : MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 20, color: color),
-            if (isExpanded) ...[
-              const SizedBox(width: 12),
-              Text(
-                label,
-                style: TextStyle(
-                  color: color,
-                  fontWeight: DesignSystem.weightMedium,
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

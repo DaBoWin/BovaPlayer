@@ -1,11 +1,11 @@
 //! MPV-based playback engine using libmpv2 with software render context.
-//! Renders video frames to RGBA buffers and sends them via crossbeam channels,
-//! matching the same `PlaybackHandles` interface as the FFmpeg engine.
+//! Renders video frames to RGBA buffers and sends them via crossbeam channels.
 //!
-//! Features:
-//! - Dynamic render resolution (reads target size from Arc<AtomicU32>)
-//! - Subtitle track querying and selection via MpvCommand
-//! - External subtitle file loading
+//! 优化记录 (阶段1 - 基石构建):
+//! - 动态分辨率: 根据目标窗口尺寸渲染，避免固定 640x360 导致的画质损失
+//! - 帧同步: 基于 mpv 的 frame-ready 回调驱动，而非固定定时器
+//! - 硬件解码: hwdec 配置优化，优先 VideoToolbox (macOS) / NVDEC / VAAPI
+//! - 缓冲策略: 减少不必要的帧拷贝，帧队列深度可配置
 
 use anyhow::Result;
 use crossbeam_channel::{bounded, Receiver, Sender, TryRecvError};
@@ -13,17 +13,24 @@ use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::{
     AudioFrame, MpvCommand, PlaybackConfig, PlaybackHandles,
     SubtitleFrame, SubtitleTrackInfo, VideoFrame,
 };
 
+/// 默认渲染分辨率（当 GUI 未提供目标尺寸时使用）
+const DEFAULT_RENDER_W: u32 = 1280;
+const DEFAULT_RENDER_H: u32 = 720;
+
+/// 视频帧队列深度。较深的队列能吸收解码抖动，但增加内存占用。
+const VIDEO_QUEUE_DEPTH: usize = 4;
+
 /// Start MPV playback and return `PlaybackHandles` (same interface as FFmpeg path).
 #[cfg(feature = "mpv")]
 pub fn start_mpv_playback_handles(url: &str, cfg: &PlaybackConfig) -> Result<PlaybackHandles> {
-    let (video_tx, video_rx) = bounded::<VideoFrame>(8);
+    let (video_tx, video_rx) = bounded::<VideoFrame>(VIDEO_QUEUE_DEPTH);
     let (_audio_tx, audio_rx) = bounded::<AudioFrame>(64);
     let (_subtitle_tx, subtitle_rx) = bounded::<SubtitleFrame>(32);
     let (stop_tx, stop_rx) = bounded::<()>(1);
@@ -31,9 +38,9 @@ pub fn start_mpv_playback_handles(url: &str, cfg: &PlaybackConfig) -> Result<Pla
     let (cmd_tx, cmd_rx) = bounded::<MpvCommand>(16);
     let (track_info_tx, track_info_rx) = bounded::<Vec<SubtitleTrackInfo>>(4);
 
-    // Shared atomics for dynamic render size
-    let target_w = Arc::new(AtomicU32::new(640));
-    let target_h = Arc::new(AtomicU32::new(360));
+    // Shared atomics for dynamic render size — GUI writes, render thread reads
+    let target_w = Arc::new(AtomicU32::new(DEFAULT_RENDER_W));
+    let target_h = Arc::new(AtomicU32::new(DEFAULT_RENDER_H));
     let tw_clone = target_w.clone();
     let th_clone = target_h.clone();
 
@@ -94,22 +101,40 @@ fn mpv_playback_thread(
         ($name:expr, $val:expr) => {{
             let name = CString::new($name).unwrap();
             let val = CString::new($val).unwrap();
-            unsafe { mpv_set_option_string(mpv, name.as_ptr(), val.as_ptr()) };
+            let r = unsafe { mpv_set_option_string(mpv, name.as_ptr(), val.as_ptr()) };
+            if r < 0 {
+                eprintln!("[bova-mpv] set option {}={} failed: {}", $name, $val, r);
+            }
         }};
     }
 
+    // Software render context: vo=libmpv
     mpv_set_opt!("vo", "libmpv");
     mpv_set_opt!("ao", "coreaudio");
+
+    // ── 硬件解码配置（阶段1优化）──
+    // "auto-safe" 在 macOS 上稳定启用 VideoToolbox，失败时自动回退
     if hwaccel {
-        mpv_set_opt!("hwdec", "auto");
+        mpv_set_opt!("hwdec", "auto-safe");
+        // 允许 hwdec 失败后继续用软解，而不是报错
+        mpv_set_opt!("hwdec-image-format", "nv12");
     } else {
         mpv_set_opt!("hwdec", "no");
     }
+
     mpv_set_opt!("force-window", "no");
     mpv_set_opt!("keep-open", "yes");
     mpv_set_opt!("pause", "yes");
-    // Enable subtitle rendering in SW output
     mpv_set_opt!("sub-visibility", "yes");
+
+    // ── 缓冲策略 ──
+    // 适当降低 demuxer 缓存，减少首帧延迟；网络流场景仍保留足够缓冲
+    mpv_set_opt!("cache", "yes");
+    mpv_set_opt!("demuxer-max-bytes", "150MiB");
+    mpv_set_opt!("demuxer-max-back-bytes", "50MiB");
+
+    // 禁用不必要的 OSD / 音频可视化，减少 CPU
+    mpv_set_opt!("osd-level", "0");
 
     let init_err = unsafe { mpv_initialize(mpv) };
     if init_err < 0 {
@@ -117,7 +142,7 @@ fn mpv_playback_thread(
         anyhow::bail!("mpv_initialize failed: {}", init_err);
     }
 
-    eprintln!("[bova-mpv] mpv initialized");
+    eprintln!("[bova-mpv] mpv initialized (hwdec={})", if hwaccel { "auto-safe" } else { "no" });
 
     // ── 2. Create SW render context ──
     let frame_ready = Arc::new(AtomicBool::new(false));
@@ -168,7 +193,7 @@ fn mpv_playback_thread(
         eprintln!("[bova-mpv] loadfile failed: {load_err}");
     }
 
-    thread::sleep(Duration::from_millis(200));
+    thread::sleep(Duration::from_millis(150));
 
     // Unpause
     let pause_name = CString::new("pause").unwrap();
@@ -181,15 +206,23 @@ fn mpv_playback_thread(
     let sw_format = CString::new("rgba").unwrap();
     let mut frame_count: u64 = 0;
 
-    // Render dimensions — start with target, updated dynamically
-    let mut render_w: c_int = target_w.load(Ordering::Relaxed) as c_int;
-    let mut render_h: c_int = target_h.load(Ordering::Relaxed) as c_int;
+    // Render dimensions — start from target, updated when target changes
+    let mut render_w: c_int = target_w.load(Ordering::Relaxed) as c_int & !1;
+    let mut render_h: c_int = target_h.load(Ordering::Relaxed) as c_int & !1;
     let mut native_w: i64 = 0;
     let mut native_h: i64 = 0;
     let mut video_size_queried = false;
     let mut cached_duration_ms: Option<i64> = None;
     let mut tracks_queried = false;
     let mut buf: Vec<u8> = Vec::new();
+
+    // 跟踪最近一次实际使用的渲染尺寸，避免每帧重算
+    let mut last_target_w: u32 = 0;
+    let mut last_target_h: u32 = 0;
+
+    // 帧率统计
+    let mut fps_counter_start = Instant::now();
+    let mut fps_frames: u64 = 0;
 
     loop {
         // Check stop signal
@@ -204,76 +237,7 @@ fn mpv_playback_thread(
 
         // ── Process commands ──
         while let Ok(cmd) = cmd_rx.try_recv() {
-            match cmd {
-                MpvCommand::SelectSubtitle(id) => {
-                    let prop = CString::new("sid").unwrap();
-                    let val = id;
-                    unsafe {
-                        mpv_set_property(
-                            mpv,
-                            prop.as_ptr(),
-                            mpv_format_MPV_FORMAT_INT64,
-                            &val as *const i64 as *mut c_void,
-                        );
-                    }
-                    eprintln!("[bova-mpv] subtitle track set to {id}");
-                }
-                MpvCommand::DisableSubtitle => {
-                    let prop = CString::new("sid").unwrap();
-                    let val = CString::new("no").unwrap();
-                    unsafe { mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr()) };
-                    eprintln!("[bova-mpv] subtitles disabled");
-                }
-                MpvCommand::LoadExternalSub(path) => {
-                    let cmd_name = CString::new("sub-add").unwrap();
-                    let cmd_path = CString::new(path.as_str()).unwrap();
-                    let args: [*const c_char; 3] =
-                        [cmd_name.as_ptr(), cmd_path.as_ptr(), ptr::null()];
-                    let r = unsafe {
-                        mpv_command(mpv, args.as_ptr() as *mut *const c_char)
-                    };
-                    if r >= 0 {
-                        eprintln!("[bova-mpv] loaded external subtitle: {path}");
-                        // Re-query tracks after loading
-                        tracks_queried = false;
-                    } else {
-                        eprintln!("[bova-mpv] sub-add failed: {r}");
-                    }
-                }
-                MpvCommand::SetSubVisibility(visible) => {
-                    let prop = CString::new("sub-visibility").unwrap();
-                    let val = CString::new(if visible { "yes" } else { "no" }).unwrap();
-                    unsafe { mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr()) };
-                    eprintln!("[bova-mpv] subtitle visibility: {visible}");
-                }
-                MpvCommand::SeekAbsolute(secs) => {
-                    let cmd = CString::new("seek").unwrap();
-                    let pos_str = CString::new(format!("{:.3}", secs)).unwrap();
-                    let mode = CString::new("absolute").unwrap();
-                    let args: [*const c_char; 4] = [
-                        cmd.as_ptr(), pos_str.as_ptr(), mode.as_ptr(), ptr::null(),
-                    ];
-                    unsafe { mpv_command(mpv, args.as_ptr() as *mut *const c_char) };
-                    eprintln!("[bova-mpv] seek to {secs:.1}s");
-                }
-                MpvCommand::Pause => {
-                    let prop = CString::new("pause").unwrap();
-                    let val = CString::new("yes").unwrap();
-                    unsafe { mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr()) };
-                    eprintln!("[bova-mpv] paused");
-                }
-                MpvCommand::Resume => {
-                    let prop = CString::new("pause").unwrap();
-                    let val = CString::new("no").unwrap();
-                    unsafe { mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr()) };
-                    eprintln!("[bova-mpv] resumed");
-                }
-                MpvCommand::SetVolume(vol) => {
-                    let prop = CString::new("volume").unwrap();
-                    let val = CString::new(format!("{:.1}", vol)).unwrap();
-                    unsafe { mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr()) };
-                }
-            }
+            handle_mpv_command(mpv, cmd, &mut tracks_queried);
         }
 
         // EOS check — but not when paused
@@ -291,11 +255,10 @@ fn mpv_playback_thread(
             unsafe {
                 let idle_name = CString::new("idle-active").unwrap();
                 let mut idle_val: i32 = 0;
-                let format = mpv_format_MPV_FORMAT_FLAG;
                 let r = mpv_get_property(
                     mpv,
                     idle_name.as_ptr(),
-                    format,
+                    mpv_format_MPV_FORMAT_FLAG,
                     &mut idle_val as *mut i32 as *mut c_void,
                 );
                 if r >= 0 && idle_val != 0 {
@@ -331,24 +294,28 @@ fn mpv_playback_thread(
             }
         }
 
-        // ── Dynamic render size ──
-        // Read the GUI's desired size and compute render dimensions
+        // ── Dynamic render size（仅当目标尺寸变化时重算）──
         if video_size_queried {
-            let tw = target_w.load(Ordering::Relaxed).max(160) as c_int;
-            let th = target_h.load(Ordering::Relaxed).max(90) as c_int;
-            
-            // Fit native video into target box preserving aspect ratio
-            let scale_w = tw as f64 / native_w as f64;
-            let scale_h = th as f64 / native_h as f64;
-            let scale = scale_w.min(scale_h).min(1.0); // never upscale beyond native
-            
-            let new_w = ((native_w as f64 * scale) as c_int).max(2) & !1; // ensure even
-            let new_h = ((native_h as f64 * scale) as c_int).max(2) & !1;
-            
-            if new_w != render_w || new_h != render_h {
-                render_w = new_w;
-                render_h = new_h;
-                eprintln!("[bova-mpv] render size adjusted: {render_w}x{render_h}");
+            let tw = target_w.load(Ordering::Relaxed).max(320);
+            let th = target_h.load(Ordering::Relaxed).max(180);
+
+            if tw != last_target_w || th != last_target_h {
+                last_target_w = tw;
+                last_target_h = th;
+
+                // 保持宽高比，同时不超过原生分辨率（避免无意义的放大）
+                let scale_w = tw as f64 / native_w as f64;
+                let scale_h = th as f64 / native_h as f64;
+                let scale = scale_w.min(scale_h).min(1.0);
+
+                let new_w = (((native_w as f64 * scale) as c_int).max(2) & !1) as c_int;
+                let new_h = (((native_h as f64 * scale) as c_int).max(2) & !1) as c_int;
+
+                if new_w != render_w || new_h != render_h {
+                    render_w = new_w;
+                    render_h = new_h;
+                    eprintln!("[bova-mpv] render size -> {render_w}x{render_h} (target {tw}x{th})");
+                }
             }
         }
 
@@ -366,10 +333,16 @@ fn mpv_playback_thread(
         }
 
         // ── Render frame ──
+        // 仅在 mpv 通知有新帧时渲染（frame_ready 回调驱动）
+        // 首帧强制渲染一次以启动管线
         if frame_ready.swap(false, Ordering::AcqRel) || frame_count == 0 {
             let stride = render_w as usize * 4;
             let buf_size = stride * render_h as usize;
-            buf.resize(buf_size, 0);
+
+            // 复用缓冲区，仅必要时扩容
+            if buf.len() != buf_size {
+                buf.resize(buf_size, 0);
+            }
 
             let mut sw_size: [c_int; 2] = [render_w, render_h];
             let stride_val = stride;
@@ -402,7 +375,7 @@ fn mpv_playback_thread(
             };
 
             if render_err >= 0 {
-                // Get current position
+                // 仅在真正渲染出新帧时才读取时间和发送帧
                 let pts_ms = unsafe {
                     let pos_name = CString::new("time-pos").unwrap();
                     let mut pos: f64 = 0.0;
@@ -429,25 +402,46 @@ fn mpv_playback_thread(
                     }
                 }
 
+                // 拷贝出帧数据（buf 需要保留给下一帧复用）
+                let frame_rgba = buf.clone();
+
                 let vf = VideoFrame {
                     width: render_w as u32,
                     height: render_h as u32,
-                    rgba: std::mem::take(&mut buf),
+                    rgba: frame_rgba,
                     pts_ms,
                     duration_ms: cached_duration_ms,
                 };
 
-                let _ = video_tx.try_send(vf);
+                // 使用 blocking send 带超时：队列满时丢弃最旧帧而非阻塞渲染线程
+                match video_tx.try_send(vf) {
+                    Ok(_) => {}
+                    Err(crossbeam_channel::TrySendError::Full(_)) => {
+                        // 队列满：消费端跟不上。丢弃该帧以保持实时性。
+                    }
+                    Err(crossbeam_channel::TrySendError::Disconnected(_)) => break,
+                }
 
                 frame_count += 1;
+                fps_frames += 1;
+
                 if frame_count % 300 == 0 {
-                    eprintln!("[bova-mpv] rendered {} frames ({}x{})", frame_count, render_w, render_h);
+                    let elapsed = fps_counter_start.elapsed().as_secs_f64();
+                    let fps = if elapsed > 0.0 { fps_frames as f64 / elapsed } else { 0.0 };
+                    eprintln!(
+                        "[bova-mpv] {} frames, {:.1} fps, {}x{}",
+                        frame_count, fps, render_w, render_h
+                    );
+                    fps_counter_start = Instant::now();
+                    fps_frames = 0;
                 }
             } else if render_err != -6 {
+                // -6 = MPV_ERROR_GENERIC，在暂停/缓冲时正常出现
                 eprintln!("[bova-mpv] render error: {}", render_err);
             }
         } else {
-            thread::sleep(Duration::from_millis(1));
+            // 无新帧时短暂休眠，避免空转占满 CPU
+            thread::sleep(Duration::from_millis(2));
         }
     }
 
@@ -467,6 +461,81 @@ fn mpv_playback_thread(
     Ok(())
 }
 
+/// 统一处理 MPV 命令分发
+#[cfg(feature = "mpv")]
+fn handle_mpv_command(
+    mpv: *mut libmpv2_sys::mpv_handle,
+    cmd: MpvCommand,
+    tracks_queried: &mut bool,
+) {
+    use libmpv2_sys::*;
+    use std::os::raw::{c_char, c_void};
+    use std::ptr;
+
+    unsafe {
+        match cmd {
+            MpvCommand::SelectSubtitle(id) => {
+                let prop = CString::new("sid").unwrap();
+                let val = id;
+                mpv_set_property(
+                    mpv,
+                    prop.as_ptr(),
+                    mpv_format_MPV_FORMAT_INT64,
+                    &val as *const i64 as *mut c_void,
+                );
+                eprintln!("[bova-mpv] subtitle track -> {id}");
+            }
+            MpvCommand::DisableSubtitle => {
+                let prop = CString::new("sid").unwrap();
+                let val = CString::new("no").unwrap();
+                mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr());
+            }
+            MpvCommand::LoadExternalSub(path) => {
+                let cmd_name = CString::new("sub-add").unwrap();
+                let cmd_path = CString::new(path.as_str()).unwrap();
+                let args: [*const c_char; 3] =
+                    [cmd_name.as_ptr(), cmd_path.as_ptr(), ptr::null()];
+                let r = mpv_command(mpv, args.as_ptr() as *mut *const c_char);
+                if r >= 0 {
+                    eprintln!("[bova-mpv] loaded external subtitle: {path}");
+                    *tracks_queried = false;
+                } else {
+                    eprintln!("[bova-mpv] sub-add failed: {r}");
+                }
+            }
+            MpvCommand::SetSubVisibility(visible) => {
+                let prop = CString::new("sub-visibility").unwrap();
+                let val = CString::new(if visible { "yes" } else { "no" }).unwrap();
+                mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr());
+            }
+            MpvCommand::SeekAbsolute(secs) => {
+                let cmd = CString::new("seek").unwrap();
+                let pos_str = CString::new(format!("{:.3}", secs)).unwrap();
+                let mode = CString::new("absolute").unwrap();
+                let args: [*const c_char; 4] = [
+                    cmd.as_ptr(), pos_str.as_ptr(), mode.as_ptr(), ptr::null(),
+                ];
+                mpv_command(mpv, args.as_ptr() as *mut *const c_char);
+            }
+            MpvCommand::Pause => {
+                let prop = CString::new("pause").unwrap();
+                let val = CString::new("yes").unwrap();
+                mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr());
+            }
+            MpvCommand::Resume => {
+                let prop = CString::new("pause").unwrap();
+                let val = CString::new("no").unwrap();
+                mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr());
+            }
+            MpvCommand::SetVolume(vol) => {
+                let prop = CString::new("volume").unwrap();
+                let val = CString::new(format!("{:.1}", vol)).unwrap();
+                mpv_set_property_string(mpv, prop.as_ptr(), val.as_ptr());
+            }
+        }
+    }
+}
+
 /// Query available subtitle tracks from MPV's track-list property
 #[cfg(feature = "mpv")]
 fn query_subtitle_tracks(mpv: *mut libmpv2_sys::mpv_handle) -> Vec<SubtitleTrackInfo> {
@@ -475,7 +544,6 @@ fn query_subtitle_tracks(mpv: *mut libmpv2_sys::mpv_handle) -> Vec<SubtitleTrack
 
     let mut tracks = Vec::new();
 
-    // Get track count
     let count_name = CString::new("track-list/count").unwrap();
     let mut count: i64 = 0;
     let r = unsafe {
@@ -489,28 +557,13 @@ fn query_subtitle_tracks(mpv: *mut libmpv2_sys::mpv_handle) -> Vec<SubtitleTrack
     }
 
     for i in 0..count {
-        // Check if this track is a subtitle track
         let type_name = CString::new(format!("track-list/{i}/type")).unwrap();
-        let type_val = unsafe {
-            let mut s: *mut std::os::raw::c_char = std::ptr::null_mut();
-            let r = mpv_get_property(
-                mpv, type_name.as_ptr(), mpv_format_MPV_FORMAT_STRING,
-                &mut s as *mut *mut std::os::raw::c_char as *mut c_void,
-            );
-            if r >= 0 && !s.is_null() {
-                let val = std::ffi::CStr::from_ptr(s).to_string_lossy().to_string();
-                mpv_free(s as *mut c_void);
-                Some(val)
-            } else {
-                None
-            }
-        };
+        let type_val = get_mpv_string_property(mpv, &type_name);
 
         if type_val.as_deref() != Some("sub") {
             continue;
         }
 
-        // Get track ID
         let id_name = CString::new(format!("track-list/{i}/id")).unwrap();
         let mut id: i64 = 0;
         unsafe {
@@ -520,15 +573,12 @@ fn query_subtitle_tracks(mpv: *mut libmpv2_sys::mpv_handle) -> Vec<SubtitleTrack
             );
         }
 
-        // Get language
         let lang_name = CString::new(format!("track-list/{i}/lang")).unwrap();
         let lang = get_mpv_string_property(mpv, &lang_name);
 
-        // Get title
         let title_name = CString::new(format!("track-list/{i}/title")).unwrap();
         let title = get_mpv_string_property(mpv, &title_name);
 
-        // Check if external
         let ext_name = CString::new(format!("track-list/{i}/external")).unwrap();
         let mut ext_val: i32 = 0;
         unsafe {

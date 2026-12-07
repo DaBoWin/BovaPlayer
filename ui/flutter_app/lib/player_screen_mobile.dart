@@ -1,9 +1,13 @@
-import 'dart:async';
-import 'package:flutter/material.dart';
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
-import 'core/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+
+import 'core/theme/design_system.dart';
+import 'core/widgets/bova_button.dart';
+import 'core/widgets/bova_card.dart';
+import 'l10n/generated/app_localizations.dart';
+import 'player_window/desktop_player_window.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
@@ -13,169 +17,15 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  Player? _player;
-  VideoController? _videoController;
-  bool _isLoading = false;
+  final List<String> _recentFiles = [];
+  bool _isPicking = false;
   String? _errorMessage;
-  bool _hasVideo = false;
-  String _currentFile = '';
-  String _videoInfo = '';
-
-  // 字幕相关
-  SubtitleTrack _currentSubtitle = SubtitleTrack.no();
-
-  // 网速监控
-  Timer? _speedTimer;
-  double _currentSpeed = 0.0; // KB/s
-  int _lastBufferPosition = 0;
-  DateTime _lastSpeedCheck = DateTime.now();
-
-  @override
-  void initState() {
-    super.initState();
-    _initializePlayer();
-  }
-
-  void _initializePlayer() {
-    try {
-      debugPrint('[PlayerScreen] 初始化播放器');
-      _player = Player();
-      _videoController = VideoController(_player!);
-
-      // 监听播放器状态变化
-      _player!.stream.duration.listen((duration) {
-        if (mounted) {
-          setState(() {
-            _updateVideoInfo();
-          });
-        }
-      });
-
-      _player!.stream.width.listen((width) {
-        if (mounted) {
-          setState(() {
-            _updateVideoInfo();
-          });
-        }
-      });
-
-      _player!.stream.height.listen((height) {
-        if (mounted) {
-          setState(() {
-            _updateVideoInfo();
-          });
-        }
-      });
-
-      // 监听字幕轨道变化
-      _player!.stream.tracks.listen((tracks) {
-        if (mounted) {
-          setState(() {});
-        }
-      });
-
-      _player!.stream.track.listen((track) {
-        if (mounted) {
-          setState(() {
-            _currentSubtitle = track.subtitle;
-          });
-        }
-      });
-
-      // 监听缓冲状态来计算网速
-      _player!.stream.buffer.listen((buffer) {
-        _updateNetworkSpeed(buffer.inMilliseconds);
-      });
-
-      // 启动网速监控定时器
-      _startSpeedMonitoring();
-
-      debugPrint('[PlayerScreen] Media Kit 播放器已初始化');
-    } catch (e) {
-      debugPrint('[PlayerScreen] 播放器初始化失败: $e');
-      setState(() {
-        _errorMessage = '播放器初始化失败: $e';
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _speedTimer?.cancel();
-    _player?.dispose();
-    super.dispose();
-  }
-
-  void _startSpeedMonitoring() {
-    _speedTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted && _player != null && _player!.state.playing) {
-        // 网速会在 buffer 监听中更新
-        setState(() {});
-      }
-    });
-  }
-
-  void _updateNetworkSpeed(int currentBufferMs) {
-    final now = DateTime.now();
-    final timeDiff = now.difference(_lastSpeedCheck).inMilliseconds;
-
-    if (timeDiff > 0) {
-      final bufferDiff = currentBufferMs - _lastBufferPosition;
-      // 估算网速：缓冲增量 / 时间差
-      // 假设视频码率约为 5 Mbps (625 KB/s)
-      if (bufferDiff > 0) {
-        _currentSpeed = (bufferDiff / timeDiff) * 625; // KB/s
-      }
-    }
-
-    _lastBufferPosition = currentBufferMs;
-    _lastSpeedCheck = now;
-  }
-
-  void _updateVideoInfo() {
-    if (_player == null) return;
-
-    final duration = _player!.state.duration;
-    final width = _player!.state.width;
-    final height = _player!.state.height;
-
-    final durationStr = duration.inSeconds > 0
-        ? '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}'
-        : '未知';
-
-    final resolutionStr =
-        (width != null && height != null) ? '${width}x$height' : '未知';
-
-    _videoInfo = '时长: $durationStr | 分辨率: $resolutionStr';
-  }
-
-  Widget _buildControlButton({
-    required IconData icon,
-    required Color color,
-    double size = 32,
-    VoidCallback? onPressed,
-  }) {
-    return IconButton(
-      icon: Icon(icon),
-      color: color,
-      iconSize: size,
-      onPressed: onPressed,
-      splashRadius: 28,
-    );
-  }
-
-  String _formatSpeed(double speedKBps) {
-    if (speedKBps < 1024) {
-      return '${speedKBps.toStringAsFixed(0)} KB/s';
-    } else {
-      return '${(speedKBps / 1024).toStringAsFixed(2)} MB/s';
-    }
-  }
 
   Future<void> _pickAndPlayFile() async {
+    if (_isPicking) return;
     try {
       setState(() {
-        _isLoading = true;
+        _isPicking = true;
         _errorMessage = null;
       });
 
@@ -184,461 +34,239 @@ class _PlayerScreenState extends State<PlayerScreen> {
         allowMultiple: false,
       );
 
-      if (result != null && result.files.isNotEmpty) {
-        final filePath = result.files.first.path;
-        if (filePath != null) {
-          await _playFile(filePath);
-        }
-      } else {
-        setState(() {
-          _isLoading = false;
-        });
+      if (!mounted) return;
+      final filePath =
+          result != null && result.files.isNotEmpty ? result.files.first.path : null;
+      if (filePath != null && filePath.isNotEmpty) {
+        await _openPlayback(filePath);
       }
     } catch (e) {
-      debugPrint('[PlayerScreen] 文件选择错误: $e');
+      if (!mounted) return;
       setState(() {
-        _errorMessage = '文件选择失败: $e';
-        _isLoading = false;
+        _errorMessage = S.of(context).playerFilePickError(e.toString());
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isPicking = false);
+      }
+    }
+  }
+
+  Future<void> _openPlayback(String target) async {
+    final trimmed = target.trim();
+    if (trimmed.isEmpty) return;
+
+    final isNetwork = trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('rtsp://') ||
+        trimmed.startsWith('rtmp://');
+
+    final playbackUrl = isNetwork ? trimmed : Uri.file(trimmed).toString();
+    final title = isNetwork
+        ? (Uri.tryParse(trimmed)?.pathSegments.lastWhere(
+              (s) => s.isNotEmpty,
+              orElse: () => trimmed,
+            ) ??
+            trimmed)
+        : trimmed.split(Platform.pathSeparator).last;
+
+    setState(() {
+      _recentFiles.remove(trimmed);
+      _recentFiles.insert(0, trimmed);
+      if (_recentFiles.length > 6) {
+        _recentFiles.removeLast();
+      }
+    });
+
+    try {
+      await DesktopPlayerLauncher.openPlayer(
+        context: context,
+        url: playbackUrl,
+        title: title.isEmpty ? 'BovaPlayer' : title,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = S.of(context).playerPlayFailed(e.toString());
       });
     }
   }
 
-  Future<void> _playFile(String filePath) async {
-    if (_player == null) {
-      debugPrint('[PlayerScreen] 播放器未初始化');
-      setState(() {
-        _errorMessage = '播放器未初始化';
-        _isLoading = false;
-        _hasVideo = false;
-      });
-      return;
-    }
-
-    try {
-      debugPrint('[PlayerScreen] 准备播放文件: $filePath');
-
-      await _player!.open(Media(filePath));
-      await _player!.play();
-
-      setState(() {
-        _hasVideo = true;
-        _currentFile = filePath.split('/').last;
-        _isLoading = false;
-        _errorMessage = null;
-      });
-
-      debugPrint('[PlayerScreen] 播放成功');
-    } catch (e) {
-      debugPrint('[PlayerScreen] 播放失败: $e');
-      setState(() {
-        _errorMessage = '播放失败: $e';
-        _isLoading = false;
-        _hasVideo = false;
-      });
+  Future<void> _showOpenUrlDialog() async {
+    final controller = TextEditingController();
+    final scheme = Theme.of(context).colorScheme;
+    final url = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+        ),
+        title: const Text('打开网络视频链接'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: 'https://... 或 rtsp://...',
+            prefixIcon: Icon(Icons.link_rounded, color: scheme.primary),
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(S.of(context).cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: Text(S.of(context).discoverOpen),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (url != null && url.trim().isNotEmpty && mounted) {
+      await _openPlayback(url);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // 检测是否横屏（仅移动端）
-    final bool isMobile = Theme.of(context).platform == TargetPlatform.iOS ||
-        Theme.of(context).platform == TargetPlatform.android;
+    final scheme = Theme.of(context).colorScheme;
+    final l = S.of(context);
     final isLandscape =
-        isMobile && MediaQuery.of(context).orientation == Orientation.landscape;
+        MediaQuery.of(context).orientation == Orientation.landscape;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      // 使用 MainNavigation 的统一 AppBar，横屏时隐藏
-      appBar: isLandscape ? null : null,
-      body: _buildBody(),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_isLoading) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: Color(0xFF1F2937)),
-            SizedBox(height: 16),
-            Text(
-              '加载中...',
-              style: TextStyle(color: Color(0xFF6B7280), fontSize: 14),
+      backgroundColor: Colors.transparent,
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          DesignSystem.space4,
+          DesignSystem.space6,
+          DesignSystem.space4,
+          isLandscape ? DesignSystem.space6 : 116,
+        ),
+        children: [
+          BovaCard(
+            padding: EdgeInsets.all(
+              isLandscape ? DesignSystem.space5 : DesignSystem.space6,
             ),
-          ],
-        ),
-      );
-    }
-
-    if (_errorMessage != null) {
-      return Center(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline_rounded,
-                  color: Color(0xFFEF4444), size: 64),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Text(
-                  _errorMessage!,
-                  style:
-                      const TextStyle(color: Color(0xFFEF4444), fontSize: 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: isLandscape ? 72 : 96,
+                  height: isLandscape ? 72 : 96,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: scheme.primary.withValues(alpha: 0.12),
+                  ),
+                  child: Icon(
+                    Icons.play_circle_outline_rounded,
+                    size: isLandscape ? 36 : 48,
+                    color: scheme.primary,
+                  ),
+                ),
+                SizedBox(height: isLandscape ? 14 : 20),
+                Text(
+                  l.playerNoVideo,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: isLandscape ? 16 : 18,
+                    fontWeight: DesignSystem.weightSemibold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '点击下方按钮选择本地视频或输入流媒体链接',
                   textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('重试'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.buttonAccent,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: _pickAndPlayFile,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (!_hasVideo) {
-      // 检测是否横屏
-      final isLandscape =
-          MediaQuery.of(context).orientation == Orientation.landscape;
-
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: isLandscape ? 0 : 100), // 横屏时不需要底部间距
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 现代化图标
-              Container(
-                width: isLandscape ? 80 : 120, // 横屏时缩小图标
-                height: isLandscape ? 80 : 120,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFFF3F4F6), // 浅灰色背景
-                ),
-                child: Icon(
-                  Icons.play_circle_outline_rounded,
-                  size: isLandscape ? 40 : 56, // 横屏时缩小图标
-                  color: AppTheme.buttonAccent,
-                ),
-              ),
-              SizedBox(height: isLandscape ? 16 : 32), // 横屏时减小间距
-              Text(
-                '还没有选择视频',
-                style: TextStyle(
-                  color: const Color(0xFF1F2937),
-                  fontSize: isLandscape ? 16 : 18, // 横屏时缩小字体
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                isLandscape ? '点击按钮选择视频' : '点击右上角文件夹图标选择视频',
-                style: const TextStyle(
-                  color: Color(0xFF6B7280),
-                  fontSize: 14,
-                ),
-              ),
-              SizedBox(height: isLandscape ? 16 : 32), // 横屏时减小间距
-              // 现代化按钮
-              ElevatedButton.icon(
-                icon: const Icon(Icons.folder_open_rounded, size: 20),
-                label: const Text(
-                  '选择视频文件',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.buttonAccent,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
+                  style: TextStyle(
+                    color: scheme.onSurface.withValues(alpha: 0.56),
+                    fontSize: DesignSystem.textSm,
                   ),
-                  shadowColor: AppTheme.buttonAccent.withValues(alpha: 0.28),
                 ),
-                onPressed: _pickAndPlayFile,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // 显示视频播放器
-    return Column(
-      children: [
-        // 文件名和视频信息
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          color: Colors.white,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _currentFile,
-                      style: const TextStyle(
-                        color: Color(0xFF1F2937),
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: DesignSystem.space4),
+                  Text(
+                    _errorMessage!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: scheme.error,
+                      fontSize: DesignSystem.textSm,
                     ),
                   ),
-                  // 实时网速显示
-                  if (_player != null &&
-                      _player!.state.playing &&
-                      _currentSpeed > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                            color:
-                                const Color(0xFF10B981).withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.speed_rounded,
-                            size: 14,
-                            color: Color(0xFF10B981),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _formatSpeed(_currentSpeed),
-                            style: const TextStyle(
-                              color: Color(0xFF10B981),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                 ],
-              ),
-              if (_videoInfo.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Row(
+                SizedBox(height: isLandscape ? 16 : 24),
+                Wrap(
+                  spacing: DesignSystem.space3,
+                  runSpacing: DesignSystem.space3,
+                  alignment: WrapAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        _videoInfo,
-                        style: const TextStyle(
-                          color: Color(0xFF6B7280),
-                          fontSize: 12,
-                        ),
-                      ),
+                    BovaButton(
+                      text: l.playerSelectFile,
+                      icon: Icons.folder_open_rounded,
+                      isLoading: _isPicking,
+                      onPressed: _isPicking ? null : _pickAndPlayFile,
                     ),
-                    // 当前字幕显示
-                    if (_currentSubtitle.id != 'no' &&
-                        _currentSubtitle.id != 'auto')
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1F2937).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.subtitles_rounded,
-                              size: 12,
-                              color: Color(0xFF1F2937),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _currentSubtitle.title ??
-                                  _currentSubtitle.language ??
-                                  '字幕',
-                              style: const TextStyle(
-                                color: Color(0xFF1F2937),
-                                fontSize: 10,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    BovaButton(
+                      text: '网络链接',
+                      icon: Icons.link_rounded,
+                      style: BovaButtonStyle.secondary,
+                      onPressed: _showOpenUrlDialog,
+                    ),
                   ],
                 ),
               ],
-            ],
+            ),
           ),
-        ),
-        // 视频播放器
-        Expanded(
-          child: Container(
-            color: Colors.black,
-            child: Stack(
-              children: [
-                if (_videoController != null)
-                  Center(
-                    child: Video(
-                      controller: _videoController!,
-                      controls: MaterialVideoControls,
-                    ),
-                  )
-                else
-                  const Center(
-                    child: CircularProgressIndicator(
-                      color: AppTheme.buttonAccent,
-                    ),
+          if (_recentFiles.isNotEmpty) ...[
+            const SizedBox(height: DesignSystem.space5),
+            Text(
+              '最近打开',
+              style: TextStyle(
+                fontSize: DesignSystem.textSm,
+                fontWeight: DesignSystem.weightSemibold,
+                color: scheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+            const SizedBox(height: DesignSystem.space3),
+            ..._recentFiles.map((item) {
+              final name = item.split(Platform.pathSeparator).last;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: DesignSystem.space2),
+                child: BovaCard(
+                  onTap: () => _openPlayback(item),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: DesignSystem.space4,
+                    vertical: DesignSystem.space3,
                   ),
-                // 缓冲时显示网速
-                if (_player != null)
-                  StreamBuilder<bool>(
-                    stream: _player!.stream.buffering,
-                    builder: (context, snapshot) {
-                      final isBuffering = snapshot.data ?? false;
-                      if (!isBuffering) return const SizedBox.shrink();
-
-                      return Positioned(
-                        top: 16,
-                        right: 16,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                '缓冲中...',
-                                style: TextStyle(
-                                    color: Colors.white, fontSize: 12),
-                              ),
-                              if (_currentSpeed > 0) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  _formatSpeed(_currentSpeed),
-                                  style: TextStyle(
-                                    color: Colors.green.shade300,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ],
+                  child: Row(
+                    children: [
+                      Icon(Icons.movie_outlined, color: scheme.primary, size: 20),
+                      const SizedBox(width: DesignSystem.space3),
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: DesignSystem.textSm,
+                            fontWeight: DesignSystem.weightMedium,
                           ),
                         ),
-                      );
-                    },
+                      ),
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        color: scheme.onSurface.withValues(alpha: 0.6),
+                      ),
+                    ],
                   ),
-              ],
-            ),
-          ),
-        ),
-        // 底部控制栏 - 现代化设计
-        Padding(
-          padding: const EdgeInsets.only(bottom: 80), // 为底部导航栏留出空间
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
                 ),
-              ],
-            ),
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                // 快退 10 秒
-                _buildControlButton(
-                  icon: Icons.replay_10_rounded,
-                  color: const Color(0xFF1F2937),
-                  onPressed: _player == null
-                      ? null
-                      : () async {
-                          final currentPos = _player!.state.position;
-                          final newPos =
-                              currentPos - const Duration(seconds: 10);
-                          await _player!
-                              .seek(newPos.isNegative ? Duration.zero : newPos);
-                        },
-                ),
-                // 播放/暂停
-                if (_player != null)
-                  StreamBuilder<bool>(
-                    stream: _player!.stream.playing,
-                    builder: (context, snapshot) {
-                      final isPlaying = snapshot.data ?? false;
-                      return _buildControlButton(
-                        icon: isPlaying
-                            ? Icons.pause_circle_filled_rounded
-                            : Icons.play_circle_filled_rounded,
-                        color: const Color(0xFF1F2937),
-                        size: 52,
-                        onPressed: () async {
-                          await _player!.playOrPause();
-                        },
-                      );
-                    },
-                  )
-                else
-                  _buildControlButton(
-                    icon: Icons.play_circle_filled_rounded,
-                    color: const Color(0xFF9CA3AF),
-                    size: 52,
-                    onPressed: null,
-                  ),
-                // 快进 10 秒
-                _buildControlButton(
-                  icon: Icons.forward_10_rounded,
-                  color: const Color(0xFF1F2937),
-                  onPressed: _player == null
-                      ? null
-                      : () async {
-                          final currentPos = _player!.state.position;
-                          final duration = _player!.state.duration;
-                          final newPos =
-                              currentPos + const Duration(seconds: 10);
-                          await _player!
-                              .seek(newPos > duration ? duration : newPos);
-                        },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+              );
+            }),
+          ],
+        ],
+      ),
     );
   }
 }

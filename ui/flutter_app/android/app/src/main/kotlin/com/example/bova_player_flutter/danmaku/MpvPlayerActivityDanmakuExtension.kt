@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 class MpvPlayerActivityDanmakuExtension(
     private val activity: MpvPlayerActivity,
     private val rootLayout: FrameLayout,
-    private val videoTitle: String
+    private var videoTitle: String
 ) {
     companion object {
         private const val TAG = "MpvDanmakuExtension"
@@ -24,7 +24,9 @@ class MpvPlayerActivityDanmakuExtension(
     
     private val danmakuController = DanmakuController(activity)
     private val danmakuView = DanmakuView(activity)
-    private val scope = CoroutineScope(Dispatchers.Main + Job())
+    private val scopeJob = Job()
+    private val scope = CoroutineScope(Dispatchers.Main + scopeJob)
+    private var loadJob: Job? = null
     
     /**
      * 初始化弹幕
@@ -43,20 +45,36 @@ class MpvPlayerActivityDanmakuExtension(
         // 加载弹幕数据
         loadDanmaku()
     }
+
+    /**
+     * 切换剧集时按新标题重新加载弹幕（与桌面 MDK 保持一致）
+     */
+    fun reloadForTitle(newTitle: String) {
+        val cleaned = newTitle.trim()
+        if (cleaned.isEmpty() || cleaned == videoTitle) return
+        videoTitle = cleaned
+        loadJob?.cancel()
+        danmakuView.setDanmakuList(emptyList())
+        loadDanmaku()
+    }
     
     /**
      * 加载弹幕
      */
     private fun loadDanmaku() {
-        scope.launch {
+        val targetTitle = videoTitle
+        loadJob?.cancel()
+        loadJob = scope.launch {
             try {
-                val success = danmakuController.loadDanmakuByFileName(videoTitle)
+                val success = danmakuController.loadDanmakuByFileName(targetTitle)
+                if (targetTitle != videoTitle) return@launch
                 if (success) {
                     val danmakuList = danmakuController.getDanmakuList()
                     danmakuView.setDanmakuList(danmakuList)
                     danmakuView.setConfig(danmakuController.config)
                     Log.d(TAG, "✅ 弹幕加载成功: ${danmakuList.size} 条")
                 } else {
+                    danmakuView.setDanmakuList(emptyList())
                     Log.d(TAG, "⚠️  未找到弹幕")
                 }
             } catch (e: Exception) {
@@ -136,6 +154,8 @@ class MpvPlayerActivityDanmakuExtension(
      * 清理资源
      */
     fun destroy() {
+        loadJob?.cancel()
+        scopeJob.cancel()
         rootLayout.removeView(danmakuView)
     }
 }

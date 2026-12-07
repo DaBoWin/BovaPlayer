@@ -1,0 +1,14 @@
+[package]
+name = "bova-library"
+version = "0.0.1"
+edition = "2021"
+description = "媒体库索引、元数据缓存与刮削编排"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+parking_lot = { workspace = true }
+bova-probe = { path = "../bova-probe" }

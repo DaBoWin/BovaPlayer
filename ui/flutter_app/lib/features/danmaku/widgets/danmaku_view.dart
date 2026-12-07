@@ -1,146 +1,187 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../models/danmaku.dart';
 
-/// 弹幕视图
+/// 高性能弹幕渲染视图（CustomPainter 单画布 + 视频虚拟时钟驱动 + 缓存 TextPainter）
+/// - 暂停时弹幕原地静止，恢复播放无缝衔接，不会因暂停超 15 秒集体消失；
+/// - 跟随倍速（playbackRate）同步加速/减速；
+/// - 60fps 仅触发画布重绘（repaint Listenable），零 Widget 树重建与零 Opacity saveLayer 开销。
 class DanmakuView extends StatefulWidget {
   final List<Danmaku> danmakuList;
   final Duration currentPosition;
   final bool isPlaying;
+  final double playbackRate;
   final DanmakuConfig config;
-  
+
   const DanmakuView({
     super.key,
     required this.danmakuList,
     required this.currentPosition,
     required this.isPlaying,
+    this.playbackRate = 1.0,
     this.config = const DanmakuConfig(),
   });
-  
+
   @override
   State<DanmakuView> createState() => _DanmakuViewState();
 }
 
-class _DanmakuViewState extends State<DanmakuView> with SingleTickerProviderStateMixin {
-  void _log(String message) {
-    if (kDebugMode) {
-      debugPrint(message);
-    }
-  }
+class _DanmakuRepaintNotifier extends ChangeNotifier {
+  void markNeedsPaint() => notifyListeners();
+}
 
-  late AnimationController _controller;
+class _DanmakuViewState extends State<DanmakuView>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  final _DanmakuRepaintNotifier _repaint = _DanmakuRepaintNotifier();
+  final math.Random _random = math.Random();
+
   final List<_DanmakuItem> _activeItems = [];
   final List<_DanmakuTrack> _scrollTracks = [];
   final List<_DanmakuTrack> _topTracks = [];
   final List<_DanmakuTrack> _bottomTracks = [];
-  
+
   int _lastProcessedIndex = 0;
-  
+  double _virtualTimeSec = 0.0;
+  Duration? _lastTickerElapsed;
+  Size _canvasSize = Size.zero;
+
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 16), // 60fps
-    )..addListener(_onTick);
-    
-    _log('[弹幕渲染] 🎬 初始化: 弹幕总数=${widget.danmakuList.length}, 开关=${widget.config.enabled}, 透明度=${widget.config.opacity}');
-    
-    if (widget.isPlaying) {
-      _controller.repeat();
-      _log('[弹幕渲染] ▶️  开始渲染');
+    _virtualTimeSec = widget.currentPosition.inMilliseconds / 1000.0;
+    _seekProcessedIndex(_virtualTimeSec);
+    _ticker = createTicker(_onTick);
+    _syncTicker();
+  }
+
+  bool get _shouldAnimate =>
+      widget.isPlaying &&
+      widget.config.enabled &&
+      (widget.danmakuList.isNotEmpty || _activeItems.isNotEmpty);
+
+  void _syncTicker() {
+    if (_shouldAnimate) {
+      if (!_ticker.isActive) {
+        _lastTickerElapsed = null;
+        _ticker.start();
+      }
+    } else if (_ticker.isActive) {
+      _ticker.stop();
+      _lastTickerElapsed = null;
     }
   }
-  
+
+  void _seekProcessedIndex(double targetSec) {
+    // 二分定位到当前时间附近的弹幕索引
+    var low = 0;
+    var high = widget.danmakuList.length;
+    final minSec = targetSec - 0.3;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (widget.danmakuList[mid].time < minSec) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    _lastProcessedIndex = low;
+  }
+
   @override
   void didUpdateWidget(DanmakuView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    
-    // 播放状态变化
-    if (widget.isPlaying != oldWidget.isPlaying) {
-      if (widget.isPlaying) {
-        _controller.repeat();
-      } else {
-        _controller.stop();
+
+    if (!identical(widget.danmakuList, oldWidget.danmakuList) &&
+        widget.danmakuList.length != oldWidget.danmakuList.length) {
+      _reset(widget.currentPosition.inMilliseconds / 1000.0);
+    } else if ((widget.currentPosition - oldWidget.currentPosition).abs() >
+        const Duration(milliseconds: 1200)) {
+      _reset(widget.currentPosition.inMilliseconds / 1000.0);
+    } else {
+      final reportedSec = widget.currentPosition.inMilliseconds / 1000.0;
+      // 温和校准视频时钟，避免控制器低频刷新导致抖动
+      if ((reportedSec - _virtualTimeSec).abs() > 0.45) {
+        _virtualTimeSec = reportedSec;
       }
     }
-    
-    // 位置跳转
-    if ((widget.currentPosition - oldWidget.currentPosition).abs() > const Duration(seconds: 1)) {
-      _reset();
+
+    if (oldWidget.config.fontSize != widget.config.fontSize ||
+        oldWidget.config.opacity != widget.config.opacity) {
+      for (final item in _activeItems) {
+        item.invalidatePainter();
+      }
+      _repaint.markNeedsPaint();
     }
+
+    _syncTicker();
   }
-  
+
   @override
   void dispose() {
-    _controller.dispose();
+    _ticker.dispose();
+    _repaint.dispose();
     super.dispose();
   }
-  
-  void _reset() {
+
+  void _reset(double newTimeSec) {
     _activeItems.clear();
     _scrollTracks.clear();
     _topTracks.clear();
     _bottomTracks.clear();
-    _lastProcessedIndex = 0;
+    _virtualTimeSec = newTimeSec;
+    _seekProcessedIndex(newTimeSec);
+    _repaint.markNeedsPaint();
   }
-  
-  void _onTick() {
+
+  void _onTick(Duration elapsed) {
     if (!mounted) return;
-    
-    final currentTime = widget.currentPosition.inMilliseconds / 1000.0;
-    
-    // 每10秒打印一次状态
-    if (currentTime.toInt() % 10 == 0 && currentTime.toInt() != _lastLogTime) {
-      _lastLogTime = currentTime.toInt();
-      _log('[弹幕渲染] ⏱️  当前时间: ${currentTime.toStringAsFixed(1)}s, 弹幕总数: ${widget.danmakuList.length}, 已处理: $_lastProcessedIndex, 活跃: ${_activeItems.length}');
-      if (widget.danmakuList.isNotEmpty) {
-        _log('[弹幕渲染] 📍 第一条弹幕时间: ${widget.danmakuList.first.time}s, 最后一条: ${widget.danmakuList.last.time}s');
-      }
+    final prev = _lastTickerElapsed;
+    _lastTickerElapsed = elapsed;
+    final dtSec = prev == null
+        ? 0.0
+        : ((elapsed - prev).inMicroseconds / 1000000.0).clamp(0.0, 0.1);
+
+    final rate = widget.playbackRate > 0 ? widget.playbackRate : 1.0;
+    _virtualTimeSec += dtSec * rate;
+
+    if (_canvasSize.width > 0 && _canvasSize.height > 0) {
+      _addNewDanmaku(_virtualTimeSec);
+      _updateDanmaku();
+      _removeExpiredDanmaku();
+      _repaint.markNeedsPaint();
     }
-    
-    // 添加新弹幕
-    _addNewDanmaku(currentTime);
-    
-    // 更新现有弹幕
-    _updateDanmaku();
-    
-    // 移除过期弹幕
-    _removeExpiredDanmaku();
-    
-    setState(() {});
+
+    if (!_shouldAnimate && _ticker.isActive) {
+      _ticker.stop();
+      _lastTickerElapsed = null;
+    }
   }
-  
-  int _lastLogTime = -1;
-  
+
   void _addNewDanmaku(double currentTime) {
-    // 从上次处理的位置开始查找
     for (int i = _lastProcessedIndex; i < widget.danmakuList.length; i++) {
       final danmaku = widget.danmakuList[i];
-      
-      // 如果弹幕时间还没到，停止查找
-      if (danmaku.time > currentTime + 0.1) break;
-      
-      // 如果弹幕时间已过，跳过
+      if (danmaku.time > currentTime + 0.08) break;
       if (danmaku.time < currentTime - 0.5) {
         _lastProcessedIndex = i + 1;
         continue;
       }
-      
-      // 添加弹幕
-      _log('[弹幕渲染] 🎯 添加弹幕: ${danmaku.content} @ ${danmaku.time}s');
-      _addDanmakuItem(danmaku);
+      _addDanmakuItem(danmaku, currentTime);
       _lastProcessedIndex = i + 1;
     }
   }
-  
-  void _addDanmakuItem(Danmaku danmaku) {
-    if (!widget.config.enabled) return;
-    
-    // 根据类型分配轨道
+
+  void _addDanmakuItem(Danmaku danmaku, double spawnSec) {
+    if (!widget.config.enabled || _canvasSize.isEmpty) return;
+
+    final tempItem = _DanmakuItem(
+      danmaku: danmaku,
+      spawnTimeSec: spawnSec,
+    )..ensurePainter(widget.config.fontSize, widget.config.opacity);
+
     _DanmakuTrack? track;
-    
     switch (danmaku.type) {
       case DanmakuType.scroll:
         track = _findAvailableScrollTrack();
@@ -152,191 +193,191 @@ class _DanmakuViewState extends State<DanmakuView> with SingleTickerProviderStat
         track = _findAvailableBottomTrack();
         break;
     }
-    
+
     if (track != null) {
-      final item = _DanmakuItem(
-        danmaku: danmaku,
-        track: track,
-        startTime: DateTime.now(),
+      tempItem.track = track;
+      tempItem.update(
+        _canvasSize.width,
+        widget.config.speed,
+        _virtualTimeSec,
+        widget.config.fontSize,
+        widget.config.opacity,
       );
-      _activeItems.add(item);
-      track.lastItem = item;
-    } else {
-      // 轨道已满，丢弃这条弹幕
-      // print('[弹幕渲染] ⚠️  轨道已满，丢弃弹幕: ${danmaku.content}');
+      _activeItems.add(tempItem);
+      track.lastItem = tempItem;
     }
   }
-  
+
   _DanmakuTrack? _findAvailableScrollTrack() {
-    final screenHeight = context.size!.height;
+    final screenHeight = _canvasSize.height;
     final displayHeight = screenHeight * widget.config.displayArea;
-    final trackHeight = widget.config.fontSize + 2;
+    final trackHeight = widget.config.fontSize + 6;
     int maxTracks = (displayHeight / trackHeight).floor();
-    
+
     if (maxTracks <= 0) return null;
-    if (maxTracks > 50) maxTracks = 50; // 防御性限制最高满屏数量
-    
-    // 收集所有可用轨道的 index
-    List<int> availableIndices = List.generate(maxTracks, (i) => i);
-    
-    for (var track in _scrollTracks) {
+    if (maxTracks > 50) maxTracks = 50;
+
+    final availableIndices = List<int>.generate(maxTracks, (i) => i);
+
+    for (final track in _scrollTracks) {
       if (track.index < maxTracks) {
-        if (!track.isAvailable(context.size!.width)) {
+        if (!track.isAvailable(_canvasSize.width)) {
           availableIndices.remove(track.index);
         } else {
-          // 如果轨道可用，更新它的 y 坐标以防 fontSize 变化
-          track.y = track.index * trackHeight;
+          track.y = track.index * trackHeight + 4;
         }
       }
     }
-    
-    if (availableIndices.isEmpty) {
-      return null;
+
+    if (availableIndices.isEmpty) return null;
+
+    // 优先选择靠上的空闲轨道，同时保留轻微散列感
+    final candidateWindow = math.min(availableIndices.length, 4);
+    final targetIndex = availableIndices[_random.nextInt(candidateWindow)];
+
+    for (final track in _scrollTracks) {
+      if (track.index == targetIndex) return track;
     }
-    
-    // 随机选择一个可用轨道，让弹幕均匀分布在设置的显示区域，而不是全部挤在最上方
-    final targetIndex = availableIndices[math.Random().nextInt(availableIndices.length)];
-    
-    // 查找是否已经有该轨道的实例
-    _DanmakuTrack? targetTrack;
-    for (var track in _scrollTracks) {
-      if (track.index == targetIndex) {
-        targetTrack = track;
-        break;
-      }
-    }
-    
-    if (targetTrack == null) {
-      targetTrack = _DanmakuTrack(
-        index: targetIndex,
-        y: targetIndex * trackHeight,
-      );
-      _scrollTracks.add(targetTrack);
-    }
-    
-    return targetTrack;
+
+    final created = _DanmakuTrack(
+      index: targetIndex,
+      y: targetIndex * trackHeight + 4,
+    );
+    _scrollTracks.add(created);
+    return created;
   }
-  
+
   _DanmakuTrack? _findAvailableTopTrack() {
     final trackHeight = widget.config.fontSize + 10;
-    final maxTracks = 3; // 最多3行顶部弹幕
-    
-    List<_DanmakuTrack> validAndFree = [];
+    const maxTracks = 4;
+
+    final validAndFree = <_DanmakuTrack>[];
     int maxExistingIndex = -1;
-    
-    for (var track in _topTracks) {
+
+    for (final track in _topTracks) {
       if (track.index < maxTracks) {
         if (track.index > maxExistingIndex) maxExistingIndex = track.index;
-        if (track.isAvailableFixed()) {
-          track.y = track.index * trackHeight;
+        if (track.isAvailableFixed(_virtualTimeSec)) {
+          track.y = track.index * trackHeight + 8;
           validAndFree.add(track);
         }
       }
     }
-    
+
     if (validAndFree.isNotEmpty) {
       validAndFree.sort((a, b) => a.index.compareTo(b.index));
       return validAndFree.first;
     }
-    
+
     if (maxExistingIndex + 1 < maxTracks) {
-      int nextIndex = maxExistingIndex + 1;
+      final nextIndex = maxExistingIndex + 1;
       final track = _DanmakuTrack(
         index: nextIndex,
-        y: nextIndex * trackHeight,
+        y: nextIndex * trackHeight + 8,
       );
       _topTracks.add(track);
       return track;
     }
-    
+
     return null;
   }
-  
+
   _DanmakuTrack? _findAvailableBottomTrack() {
     final trackHeight = widget.config.fontSize + 10;
-    final maxTracks = 3; // 最多3行底部弹幕
-    
-    List<_DanmakuTrack> validAndFree = [];
+    const maxTracks = 4;
+
+    final validAndFree = <_DanmakuTrack>[];
     int maxExistingIndex = -1;
-    
-    for (var track in _bottomTracks) {
+
+    for (final track in _bottomTracks) {
       if (track.index < maxTracks) {
         if (track.index > maxExistingIndex) maxExistingIndex = track.index;
-        if (track.isAvailableFixed()) {
-          track.y = context.size!.height - ((track.index + 1) * trackHeight);
+        if (track.isAvailableFixed(_virtualTimeSec)) {
+          track.y = _canvasSize.height - ((track.index + 1) * trackHeight) - 8;
           validAndFree.add(track);
         }
       }
     }
-    
+
     if (validAndFree.isNotEmpty) {
       validAndFree.sort((a, b) => a.index.compareTo(b.index));
       return validAndFree.first;
     }
-    
+
     if (maxExistingIndex + 1 < maxTracks) {
-      int nextIndex = maxExistingIndex + 1;
+      final nextIndex = maxExistingIndex + 1;
       final track = _DanmakuTrack(
         index: nextIndex,
-        y: context.size!.height - ((nextIndex + 1) * trackHeight),
+        y: _canvasSize.height - ((nextIndex + 1) * trackHeight) - 8,
       );
       _bottomTracks.add(track);
       return track;
     }
-    
+
     return null;
   }
-  
+
   void _updateDanmaku() {
-    for (var item in _activeItems) {
-      item.update(context.size!.width, widget.config.speed);
+    final w = _canvasSize.width;
+    final speed = widget.config.speed;
+    final fs = widget.config.fontSize;
+    final op = widget.config.opacity;
+    for (final item in _activeItems) {
+      item.update(w, speed, _virtualTimeSec, fs, op);
     }
   }
-  
+
   void _removeExpiredDanmaku() {
-    _activeItems.removeWhere((item) => item.isExpired(context.size!.width));
+    _activeItems.removeWhere((item) => item.isExpired(_virtualTimeSec));
   }
-  
+
   @override
   Widget build(BuildContext context) {
     if (!widget.config.enabled) {
       return const SizedBox.shrink();
     }
-    
-    if (_activeItems.isEmpty && widget.danmakuList.isNotEmpty) {
-      // 有弹幕数据但没有活跃项，可能是时间还没到
-      // 不打印日志，避免刷屏
-    }
-    
+
     return IgnorePointer(
-      child: Stack(
-        children: _activeItems.map((item) {
-          return Positioned(
-            left: item.x,
-            top: item.track.y,
-            child: Opacity(
-              opacity: widget.config.opacity,
-              child: Text(
-                item.danmaku.content,
-                style: TextStyle(
-                  color: Color(item.danmaku.color).withOpacity(1.0),
-                  fontSize: widget.config.fontSize,
-                  fontWeight: FontWeight.bold,
-                  shadows: const [
-                    Shadow(
-                      offset: Offset(1, 1),
-                      blurRadius: 2,
-                      color: Colors.black,
-                    ),
-                  ],
-                ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
+          return RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _DanmakuCanvasPainter(
+                items: _activeItems,
+                repaint: _repaint,
               ),
             ),
           );
-        }).toList(),
+        },
       ),
     );
   }
+}
+
+class _DanmakuCanvasPainter extends CustomPainter {
+  final List<_DanmakuItem> items;
+
+  _DanmakuCanvasPainter({
+    required this.items,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (items.isEmpty) return;
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final painter = item.painter;
+      final track = item.track;
+      if (painter == null || track == null) continue;
+      painter.paint(canvas, Offset(item.x, track.y));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DanmakuCanvasPainter oldDelegate) => false;
 }
 
 /// 弹幕配置
@@ -346,7 +387,7 @@ class DanmakuConfig {
   final double fontSize;
   final double speed;
   final double displayArea; // 显示区域（0.0-1.0）
-  
+
   const DanmakuConfig({
     this.enabled = true,
     this.opacity = 0.8,
@@ -354,7 +395,7 @@ class DanmakuConfig {
     this.speed = 1.0,
     this.displayArea = 1.0,
   });
-  
+
   DanmakuConfig copyWith({
     bool? enabled,
     double? opacity,
@@ -372,47 +413,87 @@ class DanmakuConfig {
   }
 }
 
-/// 弹幕项
+/// 弹幕渲染项（基于视频时钟与精确 TextPainter 宽度测量）
 class _DanmakuItem {
   final Danmaku danmaku;
-  final _DanmakuTrack track;
-  final DateTime startTime;
-  
+  final double spawnTimeSec;
+  _DanmakuTrack? track;
+
   double x = 0;
   double width = 0;
-  
+  TextPainter? painter;
+  double? _cachedFontSize;
+  double? _cachedOpacity;
+
   _DanmakuItem({
     required this.danmaku,
-    required this.track,
-    required this.startTime,
+    required this.spawnTimeSec,
   });
-  
-  void update(double screenWidth, double speed) {
+
+  void invalidatePainter() {
+    painter = null;
+  }
+
+  void ensurePainter(double fontSize, double opacity) {
+    if (painter != null &&
+        _cachedFontSize == fontSize &&
+        _cachedOpacity == opacity) {
+      return;
+    }
+    _cachedFontSize = fontSize;
+    _cachedOpacity = opacity;
+    final clampedAlpha = opacity.clamp(0.0, 1.0);
+    final rgb = danmaku.color & 0x00FFFFFF;
+    final fgColor = Color(rgb | 0xFF000000).withValues(alpha: clampedAlpha);
+    final shadowColor = Colors.black.withValues(alpha: clampedAlpha * 0.9);
+
+    final tp = TextPainter(
+      text: TextSpan(
+        text: danmaku.content,
+        style: TextStyle(
+          color: fgColor,
+          fontSize: fontSize,
+          fontWeight: FontWeight.bold,
+          shadows: [
+            Shadow(
+              offset: const Offset(1, 1),
+              blurRadius: 2,
+              color: shadowColor,
+            ),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+
+    painter = tp;
+    width = tp.width;
+  }
+
+  void update(
+    double screenWidth,
+    double speed,
+    double currentVirtualSec,
+    double fontSize,
+    double opacity,
+  ) {
+    ensurePainter(fontSize, opacity);
+    final elapsed = (currentVirtualSec - spawnTimeSec).clamp(0.0, 3600.0);
     if (danmaku.type == DanmakuType.scroll) {
-      // 滚动弹幕
-      final elapsed = DateTime.now().difference(startTime).inMilliseconds / 1000.0;
-      final duration = 15.0 / speed; // 15秒滚动完成（更慢）
+      final duration = 12.0 / (speed > 0 ? speed : 1.0);
       final progress = elapsed / duration;
-      
-      // 估算文字宽度
-      width = danmaku.content.length * danmaku.fontSize * 0.6;
-      
-      // 从右侧进入，到左侧完全消失
       x = screenWidth - (screenWidth + width) * progress;
     } else {
-      // 固定弹幕（顶部/底部）
-      width = danmaku.content.length * danmaku.fontSize * 0.6;
-      x = (screenWidth - width) / 2; // 居中
+      x = (screenWidth - width) / 2;
     }
   }
-  
-  bool isExpired(double screenWidth) {
+
+  bool isExpired(double currentVirtualSec) {
     if (danmaku.type == DanmakuType.scroll) {
-      // 滚动弹幕：完全移出屏幕
       return x + width < 0;
     } else {
-      // 固定弹幕：显示5秒
-      return DateTime.now().difference(startTime).inSeconds > 5;
+      return (currentVirtualSec - spawnTimeSec) > 5.0;
     }
   }
 }
@@ -422,29 +503,21 @@ class _DanmakuTrack {
   final int index;
   double y;
   _DanmakuItem? lastItem;
-  
+
   _DanmakuTrack({
     required this.index,
     required this.y,
   });
-  
+
   bool isAvailable(double screenWidth) {
-    if (lastItem == null) return true;
-    
-    // 检查上一条弹幕是否已经完全移出起始位置
-    // 确保新弹幕不会和旧弹幕重叠
-    final lastX = lastItem!.x;
-    final lastWidth = lastItem!.width;
-    
-    // 上一条弹幕必须完全移出屏幕右侧，才能添加新弹幕
-    // 或者上一条弹幕已经移动了足够远的距离（留更大的安全距离）
-    return lastX + lastWidth < screenWidth - 150; // 增加到150px安全距离
+    final prev = lastItem;
+    if (prev == null) return true;
+    return prev.x + prev.width < screenWidth - 48;
   }
-  
-  bool isAvailableFixed() {
-    if (lastItem == null) return true;
-    
-    // 固定弹幕：上一条显示超过1秒后可以添加新的
-    return DateTime.now().difference(lastItem!.startTime).inSeconds >= 1;
+
+  bool isAvailableFixed(double currentVirtualSec) {
+    final prev = lastItem;
+    if (prev == null) return true;
+    return (currentVirtualSec - prev.spawnTimeSec) >= 5.0;
   }
 }

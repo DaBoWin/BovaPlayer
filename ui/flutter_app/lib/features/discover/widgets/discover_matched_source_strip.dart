@@ -189,7 +189,7 @@ class _DiscoverSourceChipState extends State<_DiscoverSourceChip> {
                     color: scheme.onSurface.withValues(
                       alpha: widget.isCoolingDown ? 0.62 : 1,
                     ),
-                    letterSpacing: -0.15,
+                    letterSpacing: 0,
                     height: 1,
                   ),
                 ),
@@ -320,7 +320,7 @@ class _DiscoverSourceMenuButtonState extends State<_DiscoverSourceMenuButton> {
                     ? scheme.onSurface.withValues(alpha: 0.52)
                     : accent,
                 height: 1,
-                letterSpacing: -0.1,
+                letterSpacing: 0,
               ),
             ),
           ),
@@ -357,7 +357,7 @@ class _DiscoverSourceMenuItem extends StatelessWidget {
               fontSize: DesignSystem.textSm,
               fontWeight: DesignSystem.weightSemibold,
               color: scheme.onSurface,
-              letterSpacing: -0.15,
+              letterSpacing: 0,
             ),
           ),
         ),

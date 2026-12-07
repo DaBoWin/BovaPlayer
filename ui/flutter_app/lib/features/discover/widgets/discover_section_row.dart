@@ -144,7 +144,7 @@ class _DiscoverSectionRowState extends State<DiscoverSectionRow> {
                           fontSize: 30,
                           fontWeight: DesignSystem.weightMedium,
                           color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                          letterSpacing: -0.9,
+                          letterSpacing: 0,
                           height: 1.0,
                         ),
                       ),

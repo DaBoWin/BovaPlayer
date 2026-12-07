@@ -10,18 +10,69 @@ on:
         description: '选择要构建的平台 (all/windows/macos/android)'
         required: false
         default: 'all'
+        type: choice
+        options:
+          - all
+          - windows
+          - macos
+          - android
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}-${{ inputs.platforms || 'all' }}
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      platforms: ${{ steps.metadata.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version and target platforms
+        id: metadata
+        env:
+          REQUESTED_PLATFORMS: ${{ inputs.platforms || 'all' }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-(windows|macos|android|crossplatform))?$ ]]; then
+              echo "::error::Unsupported release tag: $GITHUB_REF_NAME"
+              exit 1
+            fi
+            version="${BASH_REMATCH[1]}"
+            platforms="${BASH_REMATCH[3]:-all}"
+            if [[ "$platforms" == "crossplatform" ]]; then platforms=all; fi
+          else
+            version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' ui/flutter_app/pubspec.yaml)
+            platforms="$REQUESTED_PLATFORMS"
+          fi
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
+
   # ============================================================
   #  Windows 构建 (Flutter + MDK)
   # ============================================================
   build-windows:
+    needs: prepare
     if: |
-      (github.event_name == 'push' && !contains(github.ref, '-android') && !contains(github.ref, '-macos')) ||
-      (github.event_name == 'workflow_dispatch' && (github.event.inputs.platforms == 'all' || github.event.inputs.platforms == 'windows'))
+      needs.prepare.outputs.platforms == 'all' || needs.prepare.outputs.platforms == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Rust bova-ffi (Windows x64)
+        shell: pwsh
+        run: |
+          cd core
+          cargo build --locked --release -p bova-ffi --no-default-features
+          Copy-Item "target\release\bova_ffi.dll" -Destination "..\ui\flutter_app\windows\bova_ffi.dll" -Force
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -46,7 +97,7 @@ jobs:
         run: |
           cd ui/flutter_app
           flutter pub get
-          flutter build windows --release
+          flutter build windows --release --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
 
       - name: 整理发布产物
         shell: pwsh
@@ -60,15 +111,16 @@ jobs:
         with:
           name: BovaPlayer-Windows
           path: BovaPlayer-Windows.zip
+          if-no-files-found: error
 
   # ============================================================
   # ============================================================
   #  macOS 构建 (Flutter + MDK)
   # ============================================================
   build-macos:
+    needs: prepare
     if: |
-      (github.event_name == 'push' && !contains(github.ref, '-android') && !contains(github.ref, '-windows')) ||
-      (github.event_name == 'workflow_dispatch' && (github.event.inputs.platforms == 'all' || github.event.inputs.platforms == 'macos'))
+      needs.prepare.outputs.platforms == 'all' || needs.prepare.outputs.platforms == 'macos'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +130,11 @@ jobs:
         with:
           channel: 'beta'
           cache: true
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: 创建 .env 文件
         run: |
@@ -91,11 +148,31 @@ jobs:
           TMDB_IMAGE_BASE_URL=${{ secrets.TMDB_IMAGE_BASE_URL }}
           EOF
 
-      - name: Build macOS (Flutter)
+      - name: Build macOS (Flutter + Rust FFI)
         run: |
-          cd ui/flutter_app
+          cd core
+          cargo test --locked --no-default-features -p bova-library -p bova-playback -p bova-ffi
+          cargo build --locked --release -p bova-ffi --no-default-features --target aarch64-apple-darwin
+          cargo build --locked --release -p bova-ffi --no-default-features --target x86_64-apple-darwin
+          lipo -create \
+            target/aarch64-apple-darwin/release/libbova_ffi.dylib \
+            target/x86_64-apple-darwin/release/libbova_ffi.dylib \
+            -output ../ui/flutter_app/macos/libbova_ffi.dylib
+          install_name_tool -id '@rpath/libbova_ffi.dylib' ../ui/flutter_app/macos/libbova_ffi.dylib
+          codesign --force --sign - ../ui/flutter_app/macos/libbova_ffi.dylib
+          cd ../ui/flutter_app
           flutter pub get
-          flutter build macos --release
+          BOVA_FFI_LIBRARY="$PWD/macos/libbova_ffi.dylib" flutter test --no-pub \
+            test/es2020_downlevel_test.dart test/cross_platform_parity_test.dart \
+            test/mpv_android_session_test.dart test/quark_and_wogg_test.dart \
+            test/content_sources_test.dart test/dual_engine_routing_test.dart \
+            test/playback_coordinator_test.dart test/mdk_session_lifecycle_test.dart \
+            test/playback_metrics_accuracy_test.dart test/rust_library_bridge_test.dart \
+            test/rust_playback_bridge_test.dart test/media_library_index_wiring_test.dart \
+            test/quark_proxy_playback_e2e_test.dart
+          flutter build macos --release --no-pub --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
+          codesign --force --deep --sign - build/macos/Build/Products/Release/BovaPlayer.app
+          codesign --verify --deep --strict build/macos/Build/Products/Release/BovaPlayer.app
 
       - name: 创建 DMG
         run: |
@@ -109,6 +186,7 @@ jobs:
         with:
           name: BovaPlayer-macOS
           path: BovaPlayer-macOS.dmg
+          if-no-files-found: error
 
   # ============================================================
   #  Android 构建 (Flutter + Rust FFI)
@@ -117,9 +195,9 @@ jobs:
     # 只在以下情况运行：
     # 1. tag 不包含 -windows 或 -macos
     # 2. 手动触发且选择了 android 或 all
+    needs: prepare
     if: |
-      (github.event_name == 'push' && !contains(github.ref, '-windows') && !contains(github.ref, '-macos')) ||
-      (github.event_name == 'workflow_dispatch' && (github.event.inputs.platforms == 'all' || github.event.inputs.platforms == 'android'))
+      needs.prepare.outputs.platforms == 'all' || needs.prepare.outputs.platforms == 'android'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -129,6 +207,22 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: '17'
+
+      - name: Setup Rust & cargo-ndk (Android FFI)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Build Rust bova-ffi for Android ABIs
+        run: |
+          cargo install cargo-ndk
+          cd core
+          cargo ndk \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -t x86_64 \
+            -o ../ui/flutter_app/android/app/src/main/jniLibs \
+            build --locked --release -p bova-ffi --no-default-features
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -178,58 +272,15 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" >> android/local.properties
           # 安装依赖
           flutter pub get
-          # 显示实际安装的版本
-          echo "=== 已安装的 media_kit 相关包版本 ==="
-          flutter pub deps | grep media_kit || true
-
-      - name: 修补 media_kit_video（添加 onSurfaceDestroyed 方法）
-        run: |
-          cd ui/flutter_app
-          
-          # 提取 pub cache 目录并通过 python 脚本精准修补
-          python -c '
-          import os, glob
-          
-          pub_cache = os.path.expanduser("~/.pub-cache")
-          # 扩大搜索范围，避免因为 media_kit_video-1.3.1 带上了版本号后缀导致匹配不到
-          search_pattern = os.path.join(pub_cache, "**", "VideoOutput.java")
-          import glob
-          files = glob.glob(search_pattern, recursive=True)
-          
-          for file_path in files:
-              # 只处理 media_kit_video 模块下的该文件
-              if "media_kit_video" not in file_path or "android" not in file_path:
-                  continue
-              print(f"检查文件: {file_path}")
-              with open(file_path, "r", encoding="utf-8") as f:
-                  content = f.read()
-              
-              if "onSurfaceDestroyed" in content:
-                  print("✓ onSurfaceDestroyed 方法已存在")
-                  continue
-                  
-              print(f"需要添加 onSurfaceDestroyed 方法到: {file_path}")
-              
-              # 1. 移除 public void onSurfaceCleanup() 紧邻上方的 @Override
-              # 使用 replace 替换精确的方法签名
-              import re
-              content = re.sub(r"@Override\s+public void onSurfaceCleanup\(\)", "public void onSurfaceCleanup()", content)
-              
-              # 2. 在文件末尾的 } 前插入 onSurfaceDestroyed
-              injection = "    public void onSurfaceDestroyed() {\n        onSurfaceCleanup();\n    }\n}"
-              content = re.sub(r"}\s*$", injection, content)
-              
-              with open(file_path, "w", encoding="utf-8") as f:
-                  f.write(content)
-              
-              print("✓ 已精准修复文件")
-          '
 
       - name: 构建 APK
         run: |
           cd ui/flutter_app
           # 构建包含所有架构的通用 APK
-          flutter build apk --release
+          flutter build apk --release --no-pub --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
+          cd android
+          ./gradlew :app:testReleaseUnitTest
+          cd ..
           cp build/app/outputs/flutter-apk/app-release.apk ../../BovaPlayer-Android.apk
 
       - name: Upload Android APK
@@ -237,33 +288,43 @@ jobs:
         with:
           name: BovaPlayer-Android
           path: BovaPlayer-Android.apk
+          if-no-files-found: error
 
   # ============================================================
   #  创建 Release（仅在推送 tag 时触发）
   # ============================================================
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && always()
-    needs: [build-windows, build-macos, build-android]
-    # 即使某些 job 被跳过也继续执行
+    if: |
+      always() && !cancelled() && github.event_name == 'push' &&
+      needs.prepare.result == 'success' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+      (needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success')
+    needs: [prepare, build-windows, build-macos, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: 下载所有构建产物
         uses: actions/download-artifact@v4
         with:
           path: artifacts/
-        continue-on-error: true
 
       - name: 整理发布文件
         run: |
           mkdir -p release-files
-          # 只复制存在的文件
-          [ -f artifacts/BovaPlayer-Windows/BovaPlayer-Windows.zip ] && cp artifacts/BovaPlayer-Windows/BovaPlayer-Windows.zip release-files/ || echo "⚠️ Windows 构建不存在"
-          [ -f artifacts/BovaPlayer-macOS/BovaPlayer-macOS.dmg ] && cp artifacts/BovaPlayer-macOS/BovaPlayer-macOS.dmg release-files/ || echo "⚠️ macOS 构建不存在"
-          [ -f artifacts/BovaPlayer-Android/BovaPlayer-Android.apk ] && cp artifacts/BovaPlayer-Android/BovaPlayer-Android.apk release-files/ || echo "⚠️ Android 构建不存在"
+          if [[ "${{ needs.build-windows.result }}" == "success" ]]; then
+            cp artifacts/BovaPlayer-Windows/BovaPlayer-Windows.zip release-files/
+          fi
+          if [[ "${{ needs.build-macos.result }}" == "success" ]]; then
+            cp artifacts/BovaPlayer-macOS/BovaPlayer-macOS.dmg release-files/
+          fi
+          if [[ "${{ needs.build-android.result }}" == "success" ]]; then
+            cp artifacts/BovaPlayer-Android/BovaPlayer-Android.apk release-files/
+          fi
           ls -la release-files/
           
       - name: 生成 Release 说明
@@ -286,7 +347,7 @@ jobs:
           NOTES="${NOTES}### 📦 下载\n\n| 平台 | 文件 | 说明 |\n|------|------|------|\n"
           
           if [ -f release-files/BovaPlayer-Windows.zip ]; then
-            NOTES="${NOTES}| 🪟 Windows | \`BovaPlayer-Windows.zip\` | 解压即用，包含 MPV 播放引擎 |\n"
+            NOTES="${NOTES}| 🪟 Windows | \`BovaPlayer-Windows.zip\` | 解压即用，包含 MDK 播放引擎 |\n"
           fi
           
           if [ -f release-files/BovaPlayer-macOS.dmg ]; then
@@ -336,4 +397,4 @@ jobs:
           files: release-files/*
           draft: false
           prerelease: false
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true

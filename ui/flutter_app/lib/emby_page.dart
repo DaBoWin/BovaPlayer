@@ -6,12 +6,18 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
-import 'dart:io' show Platform;
+import 'dart:io' show HandshakeException, Platform, SocketException;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'player/playback_request.dart';
+import 'player/playback_router.dart';
 import 'player_window/desktop_player_window.dart';
 import 'core/providers/theme_provider.dart';
+import 'core/widgets/shell_top_bar.dart';
 import 'core/theme/app_theme.dart' as global_theme;
 import 'l10n/generated/app_localizations.dart';
+import 'features/media_library/services/media_library_source_service.dart';
+import 'features/media_library/services/emby_connection_service.dart';
+import 'features/media_library/widgets/emby_connection_status.dart';
 
 // ============== 运行时主题颜色 ==============
 
@@ -70,7 +76,8 @@ class EmbyColors {
         cardBackground: global_theme.AppTheme.sweetieCard,
         darkBackground: const Color(0xFFFFE0EE),
         primary: global_theme.AppTheme.sweetieHotPink,
-        primaryLight: global_theme.AppTheme.sweetieHotPink.withValues(alpha: 0.10),
+        primaryLight:
+            global_theme.AppTheme.sweetieHotPink.withValues(alpha: 0.10),
         primaryDark: global_theme.AppTheme.sweetieHotPink,
         textPrimary: const Color(0xFF3D1A2E),
         textSecondary: const Color(0xFF9B4D72),
@@ -78,8 +85,19 @@ class EmbyColors {
         success: const Color(0xFF10B981),
         warning: const Color(0xFFF59E0B),
         error: const Color(0xFFEF4444),
-        cardShadow: [BoxShadow(color: const Color(0xFFFFB3D1).withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 2))],
-        cardShadowHover: [BoxShadow(color: global_theme.AppTheme.sweetieHotPink.withValues(alpha: 0.15), blurRadius: 16, offset: const Offset(0, 4))],
+        cardShadow: [
+          BoxShadow(
+              color: const Color(0xFFFFB3D1).withValues(alpha: 0.25),
+              blurRadius: 10,
+              offset: const Offset(0, 2))
+        ],
+        cardShadowHover: [
+          BoxShadow(
+              color:
+                  global_theme.AppTheme.sweetieHotPink.withValues(alpha: 0.15),
+              blurRadius: 16,
+              offset: const Offset(0, 4))
+        ],
         workspaceCanvas: const Color(0xFFFFF0F5),
         workspaceSurface: Colors.white,
       );
@@ -99,8 +117,18 @@ class EmbyColors {
         success: const Color(0xFF10B981),
         warning: const Color(0xFFF59E0B),
         error: const Color(0xFFEF4444),
-        cardShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.20), blurRadius: 10, offset: const Offset(0, 2))],
-        cardShadowHover: [BoxShadow(color: global_theme.AppTheme.cyberNeon.withValues(alpha: 0.15), blurRadius: 16, offset: const Offset(0, 4))],
+        cardShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: 0.20),
+              blurRadius: 10,
+              offset: const Offset(0, 2))
+        ],
+        cardShadowHover: [
+          BoxShadow(
+              color: global_theme.AppTheme.cyberNeon.withValues(alpha: 0.15),
+              blurRadius: 16,
+              offset: const Offset(0, 4))
+        ],
         workspaceCanvas: const Color(0xFF0D0D18),
         workspaceSurface: const Color(0xFF16162A),
       );
@@ -120,8 +148,18 @@ class EmbyColors {
         success: const Color(0xFF10B981),
         warning: const Color(0xFFF59E0B),
         error: const Color(0xFFEF4444),
-        cardShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.20), blurRadius: 10, offset: const Offset(0, 2))],
-        cardShadowHover: [BoxShadow(color: Colors.black.withValues(alpha: 0.30), blurRadius: 16, offset: const Offset(0, 4))],
+        cardShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: 0.20),
+              blurRadius: 10,
+              offset: const Offset(0, 2))
+        ],
+        cardShadowHover: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: 0.30),
+              blurRadius: 16,
+              offset: const Offset(0, 4))
+        ],
         workspaceCanvas: scheme.surface,
         workspaceSurface: scheme.surfaceContainerHighest,
       );
@@ -141,8 +179,18 @@ class EmbyColors {
       success: const Color(0xFF10B981),
       warning: const Color(0xFFF59E0B),
       error: const Color(0xFFEF4444),
-      cardShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, 2))],
-      cardShadowHover: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 16, offset: const Offset(0, 4))],
+      cardShadow: [
+        BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 2))
+      ],
+      cardShadowHover: [
+        BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 16,
+            offset: const Offset(0, 4))
+      ],
       workspaceCanvas: const Color(0xFFF1F3F6),
       workspaceSurface: Colors.white,
     );
@@ -160,6 +208,7 @@ class AppTheme {
 // ============== 数据模型 ==============
 
 class EmbyServer {
+  String? id;
   String name;
   String url;
   String username;
@@ -168,19 +217,30 @@ class EmbyServer {
   String? userId;
 
   EmbyServer(
-      {required this.name,
+      {this.id,
+      required this.name,
       required this.url,
       required this.username,
       this.password = '',
       this.accessToken,
       this.userId});
-  Map<String, dynamic> toJson() =>
-      {'name': name, 'url': url, 'username': username, 'password': password};
+  Map<String, dynamic> toJson() => {
+        if (id != null) 'id': id,
+        'name': name,
+        'url': url,
+        'username': username,
+        'password': password,
+        'accessToken': accessToken,
+        'userId': userId,
+      };
   factory EmbyServer.fromJson(Map<String, dynamic> j) => EmbyServer(
+        id: j['id']?.toString(),
         name: j['name'] ?? '',
         url: j['url'] ?? '',
         username: j['username'] ?? '',
         password: j['password'] ?? '',
+        accessToken: j['accessToken']?.toString(),
+        userId: j['userId']?.toString(),
       );
 }
 
@@ -195,6 +255,9 @@ class EmbyPage extends StatefulWidget {
   final String? initialItemId;
   final String? initialItemName;
   final bool initialAutoplay;
+  final http.Client? httpClient;
+  final Duration connectionTimeout;
+  final Duration requestTimeout;
 
   const EmbyPage({
     super.key,
@@ -203,6 +266,9 @@ class EmbyPage extends StatefulWidget {
     this.initialItemId,
     this.initialItemName,
     this.initialAutoplay = false,
+    this.httpClient,
+    this.connectionTimeout = const Duration(seconds: 12),
+    this.requestTimeout = const Duration(seconds: 12),
   });
 
   @override
@@ -259,6 +325,19 @@ class _EmbyPageState extends State<EmbyPage> {
   String? _errorMsg;
   Timer? _searchTimer;
   bool _handledInitialItemTarget = false;
+  late final http.Client _httpClient;
+  late final EmbyConnectionService _connectionService;
+  int _connectionGeneration = 0;
+  bool _connecting = false;
+  bool _loadingLibrary = false;
+  bool _connected = false;
+  String? _dashboardWarning;
+
+  bool _isCurrentConnection(int generation) =>
+      mounted && generation == _connectionGeneration;
+
+  Future<http.Response> _get(Uri uri, {Map<String, String>? headers}) =>
+      _httpClient.get(uri, headers: headers).timeout(widget.requestTimeout);
 
   PreferredSizeWidget _buildDesktopAppBar({
     required Widget title,
@@ -269,8 +348,11 @@ class _EmbyPageState extends State<EmbyPage> {
     final bool isDesktop =
         !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
 
-    final bgColor = transparent ? Colors.transparent : EmbyColors.of(context).cardBackground;
-    final fgColor = transparent ? Colors.white : EmbyColors.of(context).textPrimary;
+    final bgColor = transparent
+        ? Colors.transparent
+        : EmbyColors.of(context).cardBackground;
+    final fgColor =
+        transparent ? Colors.white : EmbyColors.of(context).textPrimary;
 
     if (!isDesktop) {
       return AppBar(
@@ -330,9 +412,18 @@ class _EmbyPageState extends State<EmbyPage> {
   }) {
     final bg = backgroundColor ?? EmbyColors.of(context).background;
     if (widget.embedded) {
-      return ColoredBox(
-        color: bg,
-        child: body,
+      return _buildWorkspacePage(
+        title: _selectedItem?['Name']?.toString() ?? 'Emby',
+        body: body,
+        backgroundColor: bg,
+        onBack: _goBack,
+        actions: [
+          WorkspaceIconButton(
+            icon: Icons.home_outlined,
+            tooltip: S.of(context).embyHome,
+            onPressed: _goToDashboard,
+          ),
+        ],
       );
     }
 
@@ -344,114 +435,30 @@ class _EmbyPageState extends State<EmbyPage> {
     );
   }
 
-  Widget _buildEmbeddedActionShell({
-    required Widget child,
-    String? tooltip,
-    bool bright = false,
-  }) {
-    final backgroundColor = bright
-        ? Colors.white.withValues(alpha: 0.18)
-        : EmbyColors.of(context).workspaceSurface.withValues(alpha: 0.94);
-
-    final button = Container(
-      width: 42,
-      height: 42,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: bright
-              ? Colors.white.withValues(alpha: 0.18)
-              : EmbyColors.of(context).textPrimary.withValues(alpha: 0.06),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: bright ? 0.14 : 0.08),
-            blurRadius: bright ? 18 : 14,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: child,
-    );
-
-    if (tooltip == null || tooltip.isEmpty) {
-      return button;
-    }
-    return Tooltip(message: tooltip, child: button);
-  }
-
-  Widget _buildEmbeddedActionButton({
-    required IconData icon,
-    required VoidCallback onPressed,
-    String? tooltip,
-    bool bright = false,
-  }) {
-    final foregroundColor = bright ? Colors.white : EmbyColors.of(context).textPrimary;
-
-    return _buildEmbeddedActionShell(
-      bright: bright,
-      tooltip: tooltip,
-      child: IconButton(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 18, color: foregroundColor),
-        splashRadius: 20,
-        tooltip: tooltip,
-      ),
-    );
-  }
-
-  Widget _buildEmbeddedSectionHeader({
+  Widget _buildWorkspacePage({
     required String title,
-    String? subtitle,
-    List<Widget>? actions,
-    EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(24, 18, 24, 14),
+    required Widget body,
+    Widget? titleWidget,
+    String? metadata,
+    VoidCallback? onBack,
+    List<Widget> actions = const [],
+    Color? backgroundColor,
+    Key? toolbarKey,
   }) {
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: EmbyColors.of(context).workspaceSurface.withValues(alpha: 0.96),
-        border: Border(
-          bottom: BorderSide(
-            color: EmbyColors.of(context).textPrimary.withValues(alpha: 0.06),
-          ),
-        ),
-      ),
-      child: Row(
+    return ColoredBox(
+      color: backgroundColor ?? EmbyColors.of(context).workspaceCanvas,
+      child: Column(
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: EmbyColors.of(context).textPrimary,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.6,
-                    height: 1.05,
-                  ),
-                ),
-                if (subtitle != null && subtitle.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: EmbyColors.of(context).textSecondary,
-                      fontSize: 13,
-                      height: 1.25,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          ShellTopBar(
+            key: toolbarKey,
+            title: title,
+            titleWidget: titleWidget,
+            sectionIcon: Icons.video_library_outlined,
+            subtitle: metadata,
+            onBack: onBack,
+            actions: actions,
           ),
-          if (actions != null && actions.isNotEmpty) ...[
-            const SizedBox(width: 16),
-            Row(children: actions),
-          ],
+          Expanded(child: body),
         ],
       ),
     );
@@ -467,7 +474,8 @@ class _EmbyPageState extends State<EmbyPage> {
       SnackBar(
         content: Text(message),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isError ? EmbyColors.of(context).error : const Color(0xFF047857),
+        backgroundColor:
+            isError ? EmbyColors.of(context).error : const Color(0xFF047857),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
         ),
@@ -510,7 +518,8 @@ class _EmbyPageState extends State<EmbyPage> {
                   shape: BoxShape.circle,
                   color: EmbyColors.of(context).primaryLight,
                 ),
-                child: Icon(icon, size: 40, color: EmbyColors.of(context).primary),
+                child:
+                    Icon(icon, size: 40, color: EmbyColors.of(context).primary),
               ),
               const SizedBox(height: 20),
               Text(
@@ -520,7 +529,7 @@ class _EmbyPageState extends State<EmbyPage> {
                   color: EmbyColors.of(context).textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
+                  letterSpacing: 0,
                 ),
               ),
               const SizedBox(height: 8),
@@ -538,39 +547,6 @@ class _EmbyPageState extends State<EmbyPage> {
         ),
       ),
     );
-  }
-
-  List<Widget> _buildDashboardInlineActions() {
-    final trailingIcon = widget.initialServer != null
-        ? Icons.arrow_back_rounded
-        : Icons.menu_rounded;
-    final trailingTooltip = widget.initialServer != null ? S.of(context).embyBackToLibrary : S.of(context).embySwitchServer;
-
-    return [
-      _buildEmbeddedActionButton(
-        icon: Icons.refresh_rounded,
-        tooltip: S.of(context).embyRefresh,
-        bright: true,
-        onPressed: () {
-          if (_viewMode == EmbyViewMode.dashboard) {
-            _loadDashboard();
-          } else if (_navigationStack.isNotEmpty) {
-            _loadBrowserItems(
-              _navigationStack.last[0],
-              _navigationStack.last[1],
-              recursive: true,
-            );
-          }
-        },
-      ),
-      const SizedBox(width: 10),
-      _buildEmbeddedActionButton(
-        icon: trailingIcon,
-        tooltip: trailingTooltip,
-        bright: true,
-        onPressed: _goToServerList,
-      ),
-    ];
   }
 
   // 视图模式
@@ -664,42 +640,49 @@ class _EmbyPageState extends State<EmbyPage> {
   @override
   void initState() {
     super.initState();
-    print('[EmbyPage] initState 开始');
+    _httpClient = widget.httpClient ?? http.Client();
+    _connectionService = EmbyConnectionService(
+      client: _httpClient,
+      timeout: widget.connectionTimeout,
+    );
+    final initial = widget.initialServer;
+    _viewMode =
+        initial == null ? EmbyViewMode.serverList : EmbyViewMode.dashboard;
+    _activeServer = initial;
+    _isLoading = initial != null;
+    _connecting = initial != null;
+    unawaited(_initializeServers());
+  }
 
-    // 如果有初始服务器，直接设置为加载状态，跳过服务器列表
-    if (widget.initialServer != null) {
-      _viewMode = EmbyViewMode.dashboard; // 先设置为 dashboard，避免显示服务器列表
-      _isLoading = true;
-      print('[EmbyPage] 有初始服务器，跳过服务器列表');
-    } else {
-      _viewMode = EmbyViewMode.serverList;
+  Future<void> _initializeServers() async {
+    try {
+      await _loadServers();
+    } catch (_) {
+      // A malformed legacy list must not prevent an explicitly selected source
+      // from connecting. Preserve it on disk and keep the failure visible.
+      if (!mounted) return;
+      setState(() {
+        _connecting = false;
+        _isLoading = false;
+        _errorMsg = S.of(context).embyConnectUnexpected;
+      });
+      return;
     }
-
-    _loadServers().then((_) {
-      print('[EmbyPage] 服务器加载完成，共 ${_servers.length} 个服务器');
-
-      // 如果有初始服务器，查找匹配的服务器并自动连接
-      if (widget.initialServer != null) {
-        print('[EmbyPage] 收到初始服务器: ${widget.initialServer!.name}');
-
-        // 在已加载的服务器列表中查找匹配的服务器
-        final matchingServer = _servers.firstWhere(
-          (s) =>
-              s.name == widget.initialServer!.name &&
-              s.url == widget.initialServer!.url,
-          orElse: () => widget.initialServer!,
-        );
-
-        print('[EmbyPage] 自动连接到服务器: ${matchingServer.name}');
-        _connectServer(matchingServer);
-      }
-    }).catchError((e) {
-      print('[EmbyPage] 加载服务器失败: $e');
-    });
+    if (!mounted) return;
+    final initial = widget.initialServer;
+    if (initial != null) {
+      // The clicked source is authoritative, including its username/password.
+      // Never substitute another saved account just because the URL matches.
+      await _connectServer(initial);
+    }
   }
 
   @override
   void dispose() {
+    _connectionGeneration++;
+    _connectionService.dispose();
+    if (widget.httpClient == null) _httpClient.close();
+    _searchTimer?.cancel();
     _browserScrollController.dispose();
     _dashboardScrollController.dispose();
     _episodeScrollController.dispose();
@@ -712,11 +695,15 @@ class _EmbyPageState extends State<EmbyPage> {
   Future<void> _loadServers() async {
     final prefs = await SharedPreferences.getInstance();
     final data = prefs.getString('emby_servers');
-    if (data != null) {
-      final list = jsonDecode(data) as List;
-      setState(
-          () => _servers = list.map((e) => EmbyServer.fromJson(e)).toList());
-    }
+    if (data == null) return;
+    final decoded = jsonDecode(data);
+    if (decoded is! List) throw const FormatException('invalid source list');
+    final servers = decoded
+        .whereType<Map>()
+        .map((item) => EmbyServer.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+    if (!mounted) return;
+    setState(() => _servers = servers);
   }
 
   Future<void> _saveServers() async {
@@ -745,7 +732,7 @@ class _EmbyPageState extends State<EmbyPage> {
 
   String _imageUrl(String itemId,
       {String type = 'Primary', int maxWidth = 300}) {
-    return '${_activeServer!.url}/emby/Items/$itemId/Images/$type?maxWidth=$maxWidth&api_key=${_activeServer!.accessToken}';
+    return '${_activeServer!.url}/Items/$itemId/Images/$type?maxWidth=$maxWidth&api_key=${_activeServer!.accessToken}';
   }
 
   List<String> _carouselLogoUrls(Map<String, dynamic> item) {
@@ -828,63 +815,184 @@ class _EmbyPageState extends State<EmbyPage> {
   }
 
   Future<void> _connectServer(EmbyServer server) async {
-    print('[EmbyPage] 开始连接服务器: ${server.name}, URL: ${server.url}');
+    final previousUrl = server.url;
+    final generation = ++_connectionGeneration;
     setState(() {
       _isLoading = true;
+      _connecting = true;
+      _loadingLibrary = false;
+      _connected = false;
       _errorMsg = null;
+      _dashboardWarning = null;
       _activeServer = server;
+      _libraries = [];
+      _continueWatching = [];
+      _latestItems = [];
+      _viewItems = {};
+      _viewMode = EmbyViewMode.dashboard;
     });
     try {
-      final r = await http
-          .post(
-            Uri.parse('${server.url}/emby/Users/AuthenticateByName'),
-            headers: {
-              'X-Emby-Authorization':
-                  'MediaBrowser Client="BovaPlayer", Device="Flutter", DeviceId="bova-flutter", Version="1.0.0"',
-              'Content-Type': 'application/json',
-            },
-            body: jsonEncode(
-                {'Username': server.username, 'Pw': server.password}),
-          )
-          .timeout(const Duration(seconds: 10));
-
-      print('[EmbyPage] 认证响应状态码: ${r.statusCode}');
-
-      if (r.statusCode == 200) {
-        final data = jsonDecode(r.body);
-        server.accessToken = data['AccessToken'];
-        server.userId = data['User']['Id'];
-        print('[EmbyPage] 认证成功，切换到 dashboard 模式');
-        setState(() {
-          _isLoading = false;
-          _viewMode = EmbyViewMode.dashboard;
-        });
-        await _loadDashboard();
-        await _openInitialItemIfNeeded();
-      } else {
-        print('[EmbyPage] 认证失败: ${r.statusCode}');
-        setState(() {
-          _isLoading = false;
-          _errorMsg = S.of(context).embyLoginFailed;
-        });
-      }
-    } catch (e) {
-      print('[EmbyPage] 连接异常: $e');
+      final session = await _connectionService.connect(
+        url: server.url,
+        username: server.username,
+        password: server.password,
+        accessToken: server.accessToken,
+        userId: server.userId,
+      );
+      if (!_isCurrentConnection(generation)) return;
+      server.url = session.baseUrl;
+      server.accessToken = session.accessToken;
+      server.userId = session.userId;
+      await _addOrUpdateServer(server, previousUrl: previousUrl);
+      if (!_isCurrentConnection(generation)) return;
+      await _loadDashboard(generation: generation);
+      if (!_isCurrentConnection(generation) || !_connected) return;
+      await _openInitialItemIfNeeded();
+    } catch (error) {
+      if (!_isCurrentConnection(generation)) return;
       setState(() {
         _isLoading = false;
-        _errorMsg = S.of(context).embyConnectionFailed(e.toString());
+        _connecting = false;
+        _errorMsg = describeEmbyConnectionError(S.of(context), error);
       });
     }
   }
 
-  Future<void> _loadDashboard() async {
-    if (_activeServer == null) return;
-    await _loadLibraries();
-    await _loadContinueWatching();
-    await _loadLatestItems();
-    for (final lib in _libraries) {
-      _loadViewItems(lib['Id'], limit: 12);
+  Future<void> _addOrUpdateServer(EmbyServer server,
+      {required String previousUrl}) async {
+    final index = _servers.indexWhere((item) =>
+        identical(item, server) ||
+        (server.id != null && item.id == server.id) ||
+        (item.username == server.username &&
+            MediaLibrarySourceService.normalizeServerUrl(item.url) ==
+                MediaLibrarySourceService.normalizeServerUrl(previousUrl)));
+    if (index >= 0) {
+      _servers[index] = server;
+    } else {
+      _servers.add(server);
     }
+    await _saveServers();
+  }
+
+  /// Authentication plus the required library request must both succeed before
+  /// rendering the dashboard. Optional rows load independently and are bounded.
+  Future<void> _loadDashboard({int? generation}) async {
+    final server = _activeServer;
+    if (server == null || (_connecting && generation == null)) return;
+    final attempt = generation ?? _connectionGeneration;
+    if (!_isCurrentConnection(attempt)) return;
+    setState(() {
+      _connecting = true;
+      _loadingLibrary = true;
+      _isLoading = true;
+      _errorMsg = null;
+      _dashboardWarning = null;
+    });
+    try {
+      final result = await _fetchItemList(
+        Uri.parse(
+            '${server.url}/Users/${Uri.encodeComponent(server.userId!)}/Views'),
+        _headers(),
+      );
+      if (!_isCurrentConnection(attempt)) return;
+      setState(() {
+        _libraries = result;
+        _connected = true;
+        _connecting = false;
+        _isLoading = false;
+        _viewMode = EmbyViewMode.dashboard;
+      });
+      // Optional endpoints cannot leave the whole source on a blank screen.
+      unawaited(_loadOptionalDashboardRows(server, attempt));
+      for (final library in result) {
+        final viewId = library['Id']?.toString();
+        if (viewId != null && viewId.isNotEmpty) {
+          unawaited(_loadViewItems(viewId, limit: 12));
+        }
+      }
+    } catch (error) {
+      if (!_isCurrentConnection(attempt)) return;
+      setState(() {
+        _isLoading = false;
+        _connecting = false;
+        _connected = false;
+        _errorMsg = describeEmbyConnectionError(S.of(context), error);
+      });
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchItemList(
+    Uri uri,
+    Map<String, String> headers, {
+    bool bareList = false,
+  }) async {
+    try {
+      final response = await _get(uri, headers: headers);
+      if (response.statusCode != 200) {
+        final status = response.statusCode;
+        throw EmbyConnectionException(
+          status == 401
+              ? 'invalid_credentials'
+              : status == 403
+                  ? 'forbidden'
+                  : status == 404
+                      ? 'not_found'
+                      : status >= 500
+                          ? 'server_error'
+                          : 'http',
+          statusCode: status,
+        );
+      }
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final Object? items = bareList
+          ? decoded
+          : decoded is Map<String, dynamic>
+              ? decoded['Items']
+              : null;
+      if (items is! List ||
+          items.any((item) => item is! Map<String, dynamic>)) {
+        throw const EmbyConnectionException('bad_response');
+      }
+      return items.cast<Map<String, dynamic>>();
+    } on TimeoutException {
+      throw const EmbyConnectionException('timeout');
+    } on HandshakeException {
+      throw const EmbyConnectionException('tls');
+    } on SocketException {
+      throw const EmbyConnectionException('network');
+    } on http.ClientException {
+      throw const EmbyConnectionException('network');
+    } on FormatException {
+      throw const EmbyConnectionException('bad_response');
+    }
+  }
+
+  Future<void> _loadOptionalDashboardRows(
+      EmbyServer server, int generation) async {
+    final headers = _headers();
+    final user = Uri.encodeComponent(server.userId!);
+    Future<void> load({required bool latest}) async {
+      try {
+        final uri = Uri.parse(latest
+            ? '${server.url}/Users/$user/Items/Latest?Limit=10&Fields=Overview,PrimaryImageAspectRatio,ProductionYear,CommunityRating,ImageTags,ParentLogoItemId,ParentLogoImageTag,SeriesId'
+            : '${server.url}/Users/$user/Items/Resume?Limit=10&Fields=Overview,PrimaryImageAspectRatio,ProductionYear,UserData&SortBy=DatePlayed&SortOrder=Descending');
+        final items = await _fetchItemList(uri, headers, bareList: latest);
+        if (!_isCurrentConnection(generation)) return;
+        setState(() {
+          if (latest) {
+            _latestItems = items;
+          } else {
+            _continueWatching = items;
+          }
+        });
+      } catch (error) {
+        if (!_isCurrentConnection(generation)) return;
+        setState(() => _dashboardWarning =
+            describeEmbyConnectionError(S.of(context), error));
+      }
+    }
+
+    await Future.wait([load(latest: true), load(latest: false)]);
   }
 
   Future<void> _openInitialItemIfNeeded() async {
@@ -900,9 +1008,9 @@ class _EmbyPageState extends State<EmbyPage> {
 
     try {
       final server = _activeServer!;
-      final response = await http
+      final response = await _httpClient
           .get(
-            Uri.parse('${server.url}/emby/Users/${server.userId}/Items/$itemId'
+            Uri.parse('${server.url}/Users/${server.userId}/Items/$itemId'
                 '?Fields=Overview,PrimaryImageAspectRatio,ProductionYear,'
                 'CommunityRating,OfficialRating,ChildCount,RecursiveItemCount,'
                 'DateCreated,MediaSources,ImageTags,ParentLogoItemId,'
@@ -934,158 +1042,34 @@ class _EmbyPageState extends State<EmbyPage> {
     }
   }
 
-  Future<void> _loadContinueWatching() async {
-    try {
-      final s = _activeServer!;
-
-      // 尝试方法1: 使用 Resume 端点，按最近播放时间排序
-      var url = '${s.url}/emby/Users/${s.userId}/Items/Resume'
-          '?Limit=10'
-          '&Fields=Overview,PrimaryImageAspectRatio,ProductionYear,UserData'
-          '&ImageTypeLimit=1'
-          '&EnableImageTypes=Primary,Backdrop,Thumb'
-          '&SortBy=DatePlayed'
-          '&SortOrder=Descending'
-          '&api_key=${s.accessToken}';
-
-      print('[EmbyPage] 加载继续观看 (方法1): $url');
-
-      var r = await http.get(
-        Uri.parse(url),
-        headers: _headers(),
-      );
-
-      print('[EmbyPage] 继续观看响应状态码: ${r.statusCode}');
-
-      if (r.statusCode == 200) {
-        final data = jsonDecode(r.body);
-        var items = data['Items'] ?? [];
-        print('[EmbyPage] 继续观看项目数量 (方法1): ${items.length}');
-
-        // 如果方法1没有数据，尝试方法2: 使用 IsResumable 过滤器
-        if (items.isEmpty) {
-          print('[EmbyPage] 方法1无数据，尝试方法2: IsResumable 过滤器');
-
-          url = '${s.url}/emby/Users/${s.userId}/Items'
-              '?Filters=IsResumable'
-              '&Limit=10'
-              '&Recursive=true'
-              '&Fields=Overview,PrimaryImageAspectRatio,ProductionYear,UserData'
-              '&ImageTypeLimit=1'
-              '&EnableImageTypes=Primary,Backdrop,Thumb'
-              '&SortBy=DatePlayed'
-              '&SortOrder=Descending'
-              '&api_key=${s.accessToken}';
-
-          print('[EmbyPage] 加载继续观看 (方法2): $url');
-
-          r = await http.get(
-            Uri.parse(url),
-            headers: _headers(),
-          );
-
-          print('[EmbyPage] 继续观看响应状态码 (方法2): ${r.statusCode}');
-
-          if (r.statusCode == 200) {
-            final data2 = jsonDecode(r.body);
-            items = data2['Items'] ?? [];
-            print('[EmbyPage] 继续观看项目数量 (方法2): ${items.length}');
-          }
-        }
-
-        // 打印详细的继续观看信息
-        if (items.isNotEmpty) {
-          print('[EmbyPage] === 继续观看列表详情（按最近播放排序）===');
-          for (var i = 0; i < items.length && i < 5; i++) {
-            final item = items[i];
-            final userData = item['UserData'];
-            final playbackPositionTicks =
-                userData?['PlaybackPositionTicks'] ?? 0;
-            final playedPercentage = userData?['PlayedPercentage'] ?? 0;
-            final played = userData?['Played'] ?? false;
-            final lastPlayedDate = userData?['LastPlayedDate'];
-            print('[EmbyPage] ${i + 1}. ${item['Name']}');
-            print('   - 最后播放: $lastPlayedDate');
-            print(
-                '   - 播放位置: ${(playbackPositionTicks / 10000000).toStringAsFixed(0)}秒');
-            print('   - 播放百分比: ${playedPercentage.toStringAsFixed(1)}%');
-            print('   - 已看完: $played');
-          }
-          print('[EmbyPage] ========================');
-        }
-
-        setState(() {
-          _continueWatching = List<Map<String, dynamic>>.from(items);
-        });
-
-        print('[EmbyPage] 继续观看列表已更新: ${_continueWatching.length} 项');
-      } else {
-        print('[EmbyPage] 继续观看 API 返回错误: ${r.statusCode}');
-        print('[EmbyPage] 响应内容: ${r.body}');
-      }
-    } catch (e) {
-      print('[EmbyPage] 加载继续观看失败: $e');
-    }
-  }
-
-  Future<void> _loadLatestItems() async {
-    try {
-      final s = _activeServer!;
-      final r = await http.get(
-        Uri.parse('${s.url}/emby/Users/${s.userId}/Items/Latest'
-            '?Limit=10'
-            '&Fields=Overview,PrimaryImageAspectRatio,ProductionYear,CommunityRating,ImageTags,ParentLogoItemId,ParentLogoImageTag,SeriesId'
-            '&ImageTypeLimit=1'
-            '&EnableImageTypes=Primary,Backdrop,Thumb,Logo'),
-        headers: _headers(),
-      );
-      if (r.statusCode == 200) {
-        setState(() {
-          _latestItems =
-              List<Map<String, dynamic>>.from(jsonDecode(r.body) ?? []);
-        });
-      }
-    } catch (e) {
-      print('[EmbyPage] 加载最新项目失败: $e');
-    }
-  }
-
-  Future<void> _loadLibraries() async {
-    try {
-      final s = _activeServer!;
-      final r = await http.get(
-          Uri.parse('${s.url}/emby/Users/${s.userId}/Views'),
-          headers: _headers());
-      if (r.statusCode == 200) {
-        setState(() => _libraries =
-            List<Map<String, dynamic>>.from(jsonDecode(r.body)['Items'] ?? []));
-      }
-    } catch (_) {}
-  }
-
   /// 递归加载 View 的所有内容
   Future<void> _loadViewItems(String viewId, {int limit = 12}) async {
+    final server = _activeServer;
+    if (server == null) return;
+    final generation = _connectionGeneration;
     try {
-      final s = _activeServer!;
-      // Recursive=true + IncludeItemTypes=Movie,Series,Audio,Photo,MusicAlbum
-      // 显示 Movie 和 Series（不显示单个 Episode），同时支持音乐和照片
-      final r = await http.get(
-        Uri.parse('${s.url}/emby/Users/${s.userId}/Items'
-            '?ParentId=$viewId'
-            '&Recursive=true'
-            '&IncludeItemTypes=Movie,Series,Audio,Photo,MusicAlbum'
-            '&Limit=$limit'
-            '&Fields=Overview,PrimaryImageAspectRatio,ProductionYear,CommunityRating,OfficialRating,ChildCount,RecursiveItemCount'
-            '&SortBy=DateCreated,SortName'
-            '&SortOrder=Descending'),
-        headers: _headers(),
+      final items = await _fetchItemList(
+        Uri.parse('${server.url}/Users/${server.userId}/Items').replace(
+          queryParameters: {
+            'ParentId': viewId,
+            'Recursive': 'true',
+            'IncludeItemTypes': 'Movie,Series,Audio,Photo,MusicAlbum',
+            'Limit': '$limit',
+            'Fields':
+                'Overview,PrimaryImageAspectRatio,ProductionYear,CommunityRating,OfficialRating,ChildCount,RecursiveItemCount',
+            'SortBy': 'DateCreated,SortName',
+            'SortOrder': 'Descending',
+          },
+        ),
+        _headers(),
       );
-      if (r.statusCode == 200) {
-        final items =
-            List<Map<String, dynamic>>.from(jsonDecode(r.body)['Items'] ?? []);
-        setState(() => _viewItems[viewId] = items);
-      }
-    } catch (_) {}
+      if (!_isCurrentConnection(generation)) return;
+      setState(() => _viewItems[viewId] = items);
+    } catch (error) {
+      if (!_isCurrentConnection(generation)) return;
+      setState(() => _dashboardWarning =
+          describeEmbyConnectionError(S.of(context), error));
+    }
   }
 
   /// 加载浏览页项目 (和 egui get_items 一致)
@@ -1125,7 +1109,7 @@ class _EmbyPageState extends State<EmbyPage> {
       String url;
       if (recursive) {
         // 递归模式：穿透子目录，只显示 Movie 和 Series
-        url = '${s.url}/emby/Users/${s.userId}/Items'
+        url = '${s.url}/Users/${s.userId}/Items'
             '?ParentId=$parentId'
             '&Recursive=true'
             '&IncludeItemTypes=Movie,Series'
@@ -1134,7 +1118,7 @@ class _EmbyPageState extends State<EmbyPage> {
             '&$fields';
       } else {
         // 非递归模式：Series → Season 或 Season → Episode
-        url = '${s.url}/emby/Users/${s.userId}/Items'
+        url = '${s.url}/Users/${s.userId}/Items'
             '?ParentId=$parentId'
             '&SortBy=$sortBy'
             '&SortOrder=$sortOrder'
@@ -1142,7 +1126,7 @@ class _EmbyPageState extends State<EmbyPage> {
       }
 
       print('[EmbyPage] 加载项目，排序: $sortBy $sortOrder');
-      final r = await http.get(Uri.parse(url), headers: _headers());
+      final r = await _get(Uri.parse(url), headers: _headers());
       if (r.statusCode == 200) {
         setState(() {
           _browseItems = List<Map<String, dynamic>>.from(
@@ -1161,9 +1145,9 @@ class _EmbyPageState extends State<EmbyPage> {
   Future<void> _loadSeriesSeasons(String seriesId) async {
     try {
       final s = _activeServer!;
-      final r = await http.get(
+      final r = await _get(
         Uri.parse(
-            '${s.url}/emby/Users/${s.userId}/Items?ParentId=$seriesId&Fields=Overview'),
+            '${s.url}/Users/${s.userId}/Items?ParentId=$seriesId&Fields=Overview'),
         headers: _headers(),
       );
       if (r.statusCode == 200) {
@@ -1187,9 +1171,9 @@ class _EmbyPageState extends State<EmbyPage> {
     if (_seasonEpisodes.containsKey(seasonId)) return; // 已缓存
     try {
       final s = _activeServer!;
-      final r = await http.get(
+      final r = await _get(
         Uri.parse(
-            '${s.url}/emby/Users/${s.userId}/Items?ParentId=$seasonId&Fields=Overview,MediaSources&SortBy=IndexNumber&SortOrder=Ascending'),
+            '${s.url}/Users/${s.userId}/Items?ParentId=$seasonId&Fields=Overview,MediaSources&SortBy=IndexNumber&SortOrder=Ascending'),
         headers: _headers(),
       );
       if (r.statusCode == 200) {
@@ -1273,7 +1257,7 @@ class _EmbyPageState extends State<EmbyPage> {
 
       final playbackInfoUrl =
           '$baseUrl/Items/$itemId/PlaybackInfo?UserId=${s.userId}&api_key=${s.accessToken}';
-      final response = await http
+      final response = await _httpClient
           .post(
             Uri.parse(playbackInfoUrl),
             headers: {'Content-Type': 'application/json', ..._headers()},
@@ -1382,13 +1366,15 @@ class _EmbyPageState extends State<EmbyPage> {
     // 方法1: 使用 PlaybackInfo API 获取正确的播放地址
     String? playbackUrl;
     String? mediaSourceId;
+    String? mediaSourceContainer;
+    List<dynamic>? playbackMediaStreams;
 
     try {
       final playbackInfoUrl =
           '$baseUrl/Items/$itemId/PlaybackInfo?UserId=${server.userId}&api_key=${server.accessToken}';
       print('[EmbyPage] 获取 PlaybackInfo: $playbackInfoUrl');
 
-      final response = await http
+      final response = await _httpClient
           .post(
             Uri.parse(playbackInfoUrl),
             headers: {
@@ -1466,8 +1452,16 @@ class _EmbyPageState extends State<EmbyPage> {
         // 获取 MediaSources
         if (data['MediaSources'] != null &&
             (data['MediaSources'] as List).isNotEmpty) {
-          final mediaSource = data['MediaSources'][0];
-          mediaSourceId = mediaSource['Id'];
+          final mediaSources = data['MediaSources'] as List;
+          final mediaSource = _selectedMediaSourceId != null
+              ? mediaSources.firstWhere(
+                  (s) => s is Map && s['Id'] == _selectedMediaSourceId,
+                  orElse: () => mediaSources[0],
+                )
+              : mediaSources[0];
+          mediaSourceId = mediaSource['Id']?.toString();
+          mediaSourceContainer = mediaSource['Container']?.toString();
+          playbackMediaStreams = mediaSource['MediaStreams'] as List<dynamic>?;
 
           // 打印完整的 MediaSource 信息
           print('[EmbyPage] ===== MediaSource 完整信息 =====');
@@ -1494,8 +1488,6 @@ class _EmbyPageState extends State<EmbyPage> {
             final extAudio = _selectedAudioStreamIndex != null
                 ? '&AudioStreamIndex=$_selectedAudioStreamIndex'
                 : '';
-            final extStartTime =
-                startTimeTicks != null ? '&StartTimeTicks=$startTimeTicks' : '';
             playbackUrl = directStreamUrl.startsWith('http')
                 ? directStreamUrl
                 : '$baseUrl$directStreamUrl';
@@ -1511,13 +1503,7 @@ class _EmbyPageState extends State<EmbyPage> {
                 extAudio.isNotEmpty) {
               playbackUrl += extAudio;
             }
-            if (!playbackUrl.contains('StartTimeTicks') &&
-                extStartTime.isNotEmpty) {
-              playbackUrl += extStartTime;
-              print(
-                  '[EmbyPage] 添加 StartTimeTicks 参数，从 ${savedPosition!.inSeconds}秒 开始播放');
-            }
-            print('[EmbyPage] 使用 DirectStreamUrl: $playbackUrl');
+            print('[EmbyPage] 使用 DirectStreamUrl (完整时间轴 Range 定位): $playbackUrl');
           }
           // 其次才使用 API 返回的全局转码串流 URL（万一连 HEVC 也不支持，才会生成 HLS 地址）
           else if (mediaSource['SupportsTranscoding'] == true &&
@@ -1551,21 +1537,19 @@ class _EmbyPageState extends State<EmbyPage> {
             final extAudio = _selectedAudioStreamIndex != null
                 ? '&AudioStreamIndex=$_selectedAudioStreamIndex'
                 : '';
-            final extStartTime =
-                startTimeTicks != null ? '&StartTimeTicks=$startTimeTicks' : '';
             if (mediaSource['SupportsDirectPlay'] == true) {
               // 构建 DirectPlay URL - 使用 Static=false 支持 HTTP Range
               playbackUrl = '$baseUrl/Videos/$itemId/stream?'
                   'MediaSourceId=$mediaSourceId&'
                   'Static=false&'
-                  'api_key=${server.accessToken}$extAudio$extStartTime';
+                  'api_key=${server.accessToken}$extAudio';
               print('[EmbyPage] 构建手动 DirectPlay URL: $playbackUrl');
             } else if (mediaSource['SupportsDirectStream'] == true) {
               final container = mediaSource['Container'] ?? 'mkv';
               playbackUrl = '$baseUrl/Videos/$itemId/stream.'
                   '$container?'
                   'MediaSourceId=$mediaSourceId&'
-                  'api_key=${server.accessToken}$extAudio$extStartTime';
+                  'api_key=${server.accessToken}$extAudio';
               print('[EmbyPage] 构建手动 DirectStream URL: $playbackUrl');
             }
           }
@@ -1593,15 +1577,102 @@ class _EmbyPageState extends State<EmbyPage> {
           'MediaBrowser Client="BovaPlayer", Device="Flutter", DeviceId="bova-flutter", Version="1.0.0", Token="${server.accessToken}"',
     };
 
-    // 获取字幕列表
-    final subtitles = await _fetchSubtitles(itemId);
+    // 获取字幕列表（优先使用 PlaybackInfo 中的 MediaStreams 和 DeliveryUrl）
+    final subtitles = await _fetchSubtitles(
+      itemId,
+      mediaSourceId: mediaSourceId,
+      mediaStreamsOverride: playbackMediaStreams,
+    );
 
     // 确保有有效的播放 URL
     if (playbackUrl == null || playbackUrl.isEmpty) {
       if (mounted) {
-        _showWorkspaceSnackBar(S.of(context).embyPlaybackUrlFailed, isError: true);
+        _showWorkspaceSnackBar(S.of(context).embyPlaybackUrlFailed,
+            isError: true);
       }
       return;
+    }
+
+    // 构建流画像与同季剧集播放列表
+    String? vCodec;
+    String? aCodec;
+    int? vWidth;
+    int? vHeight;
+    bool hasEmbeddedSubs = false;
+    bool hasAssSubs = false;
+    if (playbackMediaStreams != null) {
+      for (final rawStream in playbackMediaStreams) {
+        if (rawStream is! Map) continue;
+        final sType = rawStream['Type']?.toString();
+        final sCodec = rawStream['Codec']?.toString().toLowerCase();
+        if (sType == 'Video' && vCodec == null) {
+          vCodec = sCodec;
+          vWidth = (rawStream['Width'] as num?)?.toInt();
+          vHeight = (rawStream['Height'] as num?)?.toInt();
+        } else if (sType == 'Audio' &&
+            (aCodec == null ||
+                rawStream['Index'] == _selectedAudioStreamIndex)) {
+          aCodec = sCodec;
+        } else if (sType == 'Subtitle') {
+          if (rawStream['IsExternal'] != true) {
+            hasEmbeddedSubs = true;
+          }
+          if (sCodec == 'ass' || sCodec == 'ssa') {
+            hasAssSubs = true;
+          }
+        }
+      }
+    }
+    final parsedContainer = mediaSourceContainer != null &&
+            mediaSourceContainer.isNotEmpty
+        ? MediaContainer.fromUrl('file.${mediaSourceContainer.split(',').first}')
+        : MediaContainer.fromUrl(playbackUrl!);
+    final playbackProfile = PlaybackProfile(
+      container:
+          parsedContainer == MediaContainer.unknown ? null : parsedContainer,
+      videoCodec: vCodec,
+      audioCodec: aCodec,
+      width: vWidth,
+      height: vHeight,
+      hasEmbeddedSubtitles: hasEmbeddedSubs,
+      hasAssSubtitle: hasAssSubs,
+    );
+
+    List<PlaybackPlaylistItem>? seasonPlaylist;
+    int? seasonPlaylistIndex;
+    for (final epList in _seasonEpisodes.values) {
+      final idx = epList.indexWhere((ep) => ep['Id']?.toString() == itemId);
+      if (idx >= 0 && epList.length > 1) {
+        seasonPlaylistIndex = idx;
+        seasonPlaylist = [
+          for (var i = 0; i < epList.length; i++)
+            () {
+              final ep = epList[i];
+              final epId = ep['Id']?.toString() ?? '';
+              final epSeries = ep['SeriesName']?.toString() ?? '';
+              final epSeason = ep['ParentIndexNumber'];
+              final epNum = ep['IndexNumber'];
+              final epName = ep['Name']?.toString() ?? 'Episode ${i + 1}';
+              final epTitle = (epSeries.isNotEmpty &&
+                      epSeason != null &&
+                      epNum != null)
+                  ? '$epSeries S${epSeason.toString().padLeft(2, '0')}E${epNum.toString().padLeft(2, '0')} · $epName'
+                  : epName;
+              final epUrl = i == idx
+                  ? playbackUrl!
+                  : '$baseUrl/Videos/$epId/stream?Static=false&api_key=${server.accessToken}';
+              return PlaybackPlaylistItem(
+                url: epUrl,
+                title: epTitle,
+                itemId: epId.isEmpty ? null : epId,
+                httpHeaders: playbackHeaders,
+                subtitles: i == idx ? subtitles : null,
+                profile: i == idx ? playbackProfile : const PlaybackProfile(),
+              );
+            }(),
+        ];
+        break;
+      }
     }
 
     // 使用页面导航进入播放器
@@ -1618,14 +1689,18 @@ class _EmbyPageState extends State<EmbyPage> {
         userId: server.userId,
         startPosition: savedPosition,
         startTimeTicks: startTimeTicks,
+        profile: playbackProfile,
+        playlist: seasonPlaylist,
+        playlistIndex: seasonPlaylistIndex,
       ).then((launchMode) {
         if (launchMode != PlayerLaunchMode.inline) {
           return;
         }
         print('[EmbyPage] 播放器关闭，2秒后刷新继续观看');
         Future.delayed(const Duration(seconds: 2), () {
-          if (mounted) {
-            _loadContinueWatching();
+          if (mounted && identical(_activeServer, server)) {
+            unawaited(
+                _loadOptionalDashboardRows(server, _connectionGeneration));
           }
         });
       });
@@ -1633,63 +1708,82 @@ class _EmbyPageState extends State<EmbyPage> {
   }
 
   /// 获取字幕列表
-  Future<List<Map<String, String>>> _fetchSubtitles(String itemId) async {
+  Future<List<Map<String, String>>> _fetchSubtitles(
+    String itemId, {
+    String? mediaSourceId,
+    List<dynamic>? mediaStreamsOverride,
+  }) async {
     try {
       final server = _activeServer!;
-      var baseUrl = server.url;
+      var baseUrl = server.url.replaceFirst(RegExp(r'/+$'), '');
       if (baseUrl.contains(':443')) {
         baseUrl = baseUrl.replaceAll(':443', '');
       }
 
-      final url =
-          '$baseUrl/emby/Items/$itemId?Fields=MediaStreams&api_key=${server.accessToken}';
-      final response = await http.get(Uri.parse(url), headers: _headers());
+      List<dynamic>? mediaStreams = mediaStreamsOverride;
+      if (mediaStreams == null) {
+        final embyBase =
+            baseUrl.endsWith('/emby') ? baseUrl : '$baseUrl/emby';
+        final url =
+            '$embyBase/Items/$itemId?Fields=MediaStreams&api_key=${server.accessToken}';
+        final response = await _get(Uri.parse(url), headers: _headers());
+        if (response.statusCode == 200) {
+          final data = json.decode(utf8.decode(response.bodyBytes));
+          mediaStreams = data['MediaStreams'] as List<dynamic>?;
+        }
+      }
 
-      if (response.statusCode == 200) {
-        final data = json.decode(utf8.decode(response.bodyBytes));
-        final mediaStreams = data['MediaStreams'] as List<dynamic>?;
+      if (mediaStreams != null) {
+        final subtitles = <Map<String, String>>[];
+        final effectiveSourceId =
+            (mediaSourceId != null && mediaSourceId.isNotEmpty)
+                ? mediaSourceId
+                : itemId;
 
-        if (mediaStreams != null) {
-          final subtitles = <Map<String, String>>[];
+        for (final stream in mediaStreams) {
+          if (stream is! Map || stream['Type'] != 'Subtitle') continue;
+          if (stream['IsExternal'] != true) continue;
+          final index = stream['Index'] as int?;
+          if (index == null) continue;
 
-          for (var stream in mediaStreams) {
-            if (stream['Type'] == 'Subtitle') {
-              final index = stream['Index'] as int;
-              final language = stream['Language'] as String? ??
-                  stream['DisplayLanguage'] as String? ??
-                  'Unknown';
-              final title = stream['DisplayTitle'] as String? ?? language;
-              final isExternal = stream['IsExternal'] as bool? ?? false;
+          final language = stream['Language']?.toString() ??
+              stream['DisplayLanguage']?.toString() ??
+              'Unknown';
+          final title = stream['DisplayTitle']?.toString() ?? language;
+          final deliveryUrl = stream['DeliveryUrl']?.toString();
 
-              if (isExternal && stream['DeliveryUrl'] != null) {
-                // 外部字幕
-                var subtitleUrl = stream['DeliveryUrl'] as String;
-                if (!subtitleUrl.startsWith('http')) {
-                  subtitleUrl = '$baseUrl$subtitleUrl';
-                }
-
-                subtitles.add({
-                  'title': title,
-                  'url': subtitleUrl,
-                  'language': language,
-                });
-              } else {
-                // 内嵌字幕 - 通过 Emby API 提取
-                final subtitleUrl =
-                    '$baseUrl/Videos/$itemId/$itemId/Subtitles/$index/Stream.srt?api_key=${server.accessToken}';
-
-                subtitles.add({
-                  'title': title,
-                  'url': subtitleUrl,
-                  'language': language,
-                });
-              }
+          String subtitleUrl;
+          if (deliveryUrl != null && deliveryUrl.isNotEmpty) {
+            if (deliveryUrl.startsWith('http')) {
+              subtitleUrl = deliveryUrl;
+            } else if (baseUrl.endsWith('/emby') &&
+                deliveryUrl.startsWith('/emby/')) {
+              subtitleUrl =
+                  '${baseUrl.substring(0, baseUrl.length - 5)}$deliveryUrl';
+            } else {
+              subtitleUrl =
+                  '$baseUrl${deliveryUrl.startsWith('/') ? '' : '/'}$deliveryUrl';
             }
+            if (!subtitleUrl.contains('api_key=')) {
+              subtitleUrl +=
+                  '${subtitleUrl.contains('?') ? '&' : '?'}api_key=${server.accessToken}';
+            }
+          } else {
+            final embyBase =
+                baseUrl.endsWith('/emby') ? baseUrl : '$baseUrl/emby';
+            subtitleUrl =
+                '$embyBase/Videos/$itemId/$effectiveSourceId/Subtitles/$index/Stream.srt?api_key=${server.accessToken}';
           }
 
-          print('[EmbyPage] 找到 ${subtitles.length} 个字幕');
-          return subtitles;
+          subtitles.add({
+            'title': title,
+            'url': subtitleUrl,
+            'language': language,
+          });
         }
+
+        print('[EmbyPage] 找到 ${subtitles.length} 个字幕');
+        return subtitles;
       }
     } catch (e) {
       print('[EmbyPage] 获取字幕失败: $e');
@@ -1699,6 +1793,7 @@ class _EmbyPageState extends State<EmbyPage> {
   }
 
   void _goToServerList() {
+    _connectionGeneration++;
     // 如果是从媒体库进入的（有 initialServer），直接返回上一页
     if (widget.initialServer != null) {
       Navigator.pop(context);
@@ -1708,8 +1803,12 @@ class _EmbyPageState extends State<EmbyPage> {
     // 否则切换到服务器列表
     setState(() {
       _viewMode = EmbyViewMode.serverList;
-      _activeServer?.accessToken = null;
-      _activeServer?.userId = null;
+      _connecting = false;
+      _loadingLibrary = false;
+      _isLoading = false;
+      _connected = false;
+      _errorMsg = null;
+      _dashboardWarning = null;
       _activeServer = null;
       _libraries = [];
       _viewItems = {};
@@ -1824,7 +1923,8 @@ class _EmbyPageState extends State<EmbyPage> {
         title: Text(
           S.of(context).embyExitApp,
           style: TextStyle(
-              color: EmbyColors.of(context).textPrimary, fontWeight: FontWeight.w600),
+              color: EmbyColors.of(context).textPrimary,
+              fontWeight: FontWeight.w600),
         ),
         content: Text(
           S.of(context).embyExitAppConfirm,
@@ -1862,6 +1962,45 @@ class _EmbyPageState extends State<EmbyPage> {
   }
 
   Widget _buildCurrentView() {
+    if (_connecting || _errorMsg != null) {
+      final server = _activeServer ?? widget.initialServer;
+      final body = EmbyConnectionStatus(
+        serverName: server?.name ?? S.of(context).embyServers,
+        serverUrl: server?.url ?? '',
+        connecting: _connecting,
+        loadingLibrary: _loadingLibrary,
+        error: _errorMsg,
+        onBack: _goToServerList,
+        onRetry: () {
+          if (server != null) {
+            unawaited(_connectServer(server));
+          } else {
+            unawaited(_initializeServers());
+          }
+        },
+      );
+      // Embedded media-source routes have no Scaffold of their own. Keep the
+      // loading/error panel in the route body instead of a hidden SnackBar.
+      if (widget.embedded) {
+        return _buildWorkspacePage(
+          title: server?.name ?? S.of(context).embyServers,
+          body: body,
+          onBack: _goToServerList,
+        );
+      }
+      return Scaffold(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        appBar: AppBar(
+          title: Text(server?.name ?? S.of(context).embyServers),
+          leading: IconButton(
+            tooltip: S.of(context).embyBackToLibrary,
+            onPressed: _goToServerList,
+            icon: const Icon(Icons.arrow_back),
+          ),
+        ),
+        body: body,
+      );
+    }
     switch (_viewMode) {
       case EmbyViewMode.serverList:
         return _buildServerListPage();
@@ -1895,8 +2034,8 @@ class _EmbyPageState extends State<EmbyPage> {
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(
               error.toString(),
-              style:
-                  TextStyle(color: EmbyColors.of(context).textSecondary, fontSize: 12),
+              style: TextStyle(
+                  color: EmbyColors.of(context).textSecondary, fontSize: 12),
               textAlign: TextAlign.center,
             ),
           ),
@@ -1922,7 +2061,11 @@ class _EmbyPageState extends State<EmbyPage> {
     );
 
     if (widget.embedded) {
-      return ColoredBox(color: EmbyColors.of(context).background, child: body);
+      return _buildWorkspacePage(
+        title: 'Emby',
+        body: body,
+        onBack: _goToServerList,
+      );
     }
 
     return Scaffold(
@@ -1945,24 +2088,17 @@ class _EmbyPageState extends State<EmbyPage> {
         _servers.isEmpty ? _buildEmptyServerList() : _buildServerList();
 
     if (widget.embedded) {
-      return ColoredBox(
-        color: EmbyColors.of(context).workspaceCanvas,
-        child: Column(
-          children: [
-            _buildEmbeddedSectionHeader(
-              title: S.of(context).embyServers,
-              subtitle: S.of(context).embyServersDesc,
-              actions: [
-                _buildEmbeddedActionButton(
-                  icon: Icons.add_rounded,
-                  tooltip: S.of(context).embyAddServerTooltip,
-                  onPressed: _showAddServerDialog,
-                ),
-              ],
-            ),
-            Expanded(child: content),
-          ],
-        ),
+      return _buildWorkspacePage(
+        title: S.of(context).embyServers,
+        body: content,
+        onBack: Navigator.of(context).canPop() ? _goToServerList : null,
+        actions: [
+          WorkspaceIconButton(
+            icon: Icons.add_rounded,
+            tooltip: S.of(context).embyAddServerTooltip,
+            onPressed: _showAddServerDialog,
+          ),
+        ],
       );
     }
 
@@ -1972,7 +2108,8 @@ class _EmbyPageState extends State<EmbyPage> {
         title: Text('BovaPlayer'),
         actions: [
           IconButton(
-            icon: Icon(Icons.add_rounded, color: EmbyColors.of(context).textPrimary),
+            icon: Icon(Icons.add_rounded,
+                color: EmbyColors.of(context).textPrimary),
             onPressed: () => _showAddServerDialog(),
             tooltip: S.of(context).embyAddServerTooltip,
           ),
@@ -2021,7 +2158,8 @@ class _EmbyPageState extends State<EmbyPage> {
           const SizedBox(height: 8),
           Text(
             S.of(context).embyNoServersHintMobile,
-            style: TextStyle(color: EmbyColors.of(context).textSecondary, fontSize: 13),
+            style: TextStyle(
+                color: EmbyColors.of(context).textSecondary, fontSize: 13),
           ),
         ],
       ),
@@ -2050,7 +2188,10 @@ class _EmbyPageState extends State<EmbyPage> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
-                  colors: [EmbyColors.of(context).primary, EmbyColors.of(context).primaryDark],
+                  colors: [
+                    EmbyColors.of(context).primary,
+                    EmbyColors.of(context).primaryDark
+                  ],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -2095,7 +2236,8 @@ class _EmbyPageState extends State<EmbyPage> {
                       color: EmbyColors.of(context).primary,
                     ),
                   )
-                : Icon(Icons.chevron_right, color: EmbyColors.of(context).textTertiary),
+                : Icon(Icons.chevron_right,
+                    color: EmbyColors.of(context).textTertiary),
             onTap: _isLoading ? null : () => _connectServer(s),
             onLongPress: () => _showServerOptions(i),
           ),
@@ -2127,7 +2269,8 @@ class _EmbyPageState extends State<EmbyPage> {
             ),
             const SizedBox(height: 20),
             ListTile(
-              leading: Icon(Icons.edit_rounded, color: EmbyColors.of(context).primary),
+              leading: Icon(Icons.edit_rounded,
+                  color: EmbyColors.of(context).primary),
               title: Text(S.of(context).edit,
                   style: TextStyle(color: EmbyColors.of(context).textPrimary)),
               onTap: () {
@@ -2136,8 +2279,10 @@ class _EmbyPageState extends State<EmbyPage> {
               },
             ),
             ListTile(
-              leading: Icon(Icons.delete_rounded, color: EmbyColors.of(context).error),
-              title: Text(S.of(context).delete, style: TextStyle(color: EmbyColors.of(context).error)),
+              leading: Icon(Icons.delete_rounded,
+                  color: EmbyColors.of(context).error),
+              title: Text(S.of(context).delete,
+                  style: TextStyle(color: EmbyColors.of(context).error)),
               onTap: () {
                 Navigator.pop(ctx);
                 _removeServer(index);
@@ -2169,7 +2314,9 @@ class _EmbyPageState extends State<EmbyPage> {
           borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
         ),
         title: Text(
-          isEdit ? S.of(context).embyEditServer : S.of(context).embyAddServerTooltip,
+          isEdit
+              ? S.of(context).embyEditServer
+              : S.of(context).embyAddServerTooltip,
           style: TextStyle(
             color: EmbyColors.of(context).textPrimary,
             fontSize: 18,
@@ -2180,13 +2327,16 @@ class _EmbyPageState extends State<EmbyPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _dialogField(nameCtrl, S.of(context).embyServerName, S.of(context).embyServerNameHint),
+              _dialogField(nameCtrl, S.of(context).embyServerName,
+                  S.of(context).embyServerNameHint),
               const SizedBox(height: 12),
-              _dialogField(urlCtrl, S.of(context).embyServerAddress, 'https://your-server:8096'),
+              _dialogField(urlCtrl, S.of(context).embyServerAddress,
+                  'https://your-server:8096'),
               const SizedBox(height: 12),
               _dialogField(userCtrl, S.of(context).embyUsername, ''),
               const SizedBox(height: 12),
-              _dialogField(passCtrl, S.of(context).embyPassword, '', obscure: true),
+              _dialogField(passCtrl, S.of(context).embyPassword, '',
+                  obscure: true),
               if (_errorMsg != null) ...[
                 const SizedBox(height: 12),
                 Container(
@@ -2197,12 +2347,14 @@ class _EmbyPageState extends State<EmbyPage> {
                     color: EmbyColors.of(context).error.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
                     border: Border.all(
-                      color: EmbyColors.of(context).error.withValues(alpha: 0.18),
+                      color:
+                          EmbyColors.of(context).error.withValues(alpha: 0.18),
                     ),
                   ),
                   child: Text(
                     _errorMsg!,
-                    style: TextStyle(color: EmbyColors.of(context).error, fontSize: 12),
+                    style: TextStyle(
+                        color: EmbyColors.of(context).error, fontSize: 12),
                   ),
                 ),
               ],
@@ -2260,9 +2412,10 @@ class _EmbyPageState extends State<EmbyPage> {
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        labelStyle:
-            TextStyle(color: EmbyColors.of(context).textSecondary, fontSize: 13),
-        hintStyle: TextStyle(color: EmbyColors.of(context).textTertiary, fontSize: 13),
+        labelStyle: TextStyle(
+            color: EmbyColors.of(context).textSecondary, fontSize: 13),
+        hintStyle:
+            TextStyle(color: EmbyColors.of(context).textTertiary, fontSize: 13),
         filled: true,
         fillColor: EmbyColors.of(context).background,
         contentPadding:
@@ -2273,11 +2426,13 @@ class _EmbyPageState extends State<EmbyPage> {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-          borderSide: BorderSide(color: EmbyColors.of(context).textTertiary.withOpacity(0.2)),
+          borderSide: BorderSide(
+              color: EmbyColors.of(context).textTertiary.withOpacity(0.2)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-          borderSide: BorderSide(color: EmbyColors.of(context).primary, width: 2),
+          borderSide:
+              BorderSide(color: EmbyColors.of(context).primary, width: 2),
         ),
       ),
     );
@@ -2289,8 +2444,8 @@ class _EmbyPageState extends State<EmbyPage> {
   Widget _buildDashboard() {
     final dashboardBody = ScrollbarTheme(
       data: ScrollbarThemeData(
-        thumbColor:
-            MaterialStateProperty.all(EmbyColors.of(context).primary.withOpacity(0.4)),
+        thumbColor: MaterialStateProperty.all(
+            EmbyColors.of(context).primary.withOpacity(0.4)),
         trackBorderColor: MaterialStateProperty.all(Colors.transparent),
         crossAxisMargin: 2,
         mainAxisMargin: 2,
@@ -2306,6 +2461,64 @@ class _EmbyPageState extends State<EmbyPage> {
         child: CustomScrollView(
           controller: _dashboardScrollController,
           slivers: [
+            if (_dashboardWarning != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: MaterialBanner(
+                    content: Text(S
+                        .of(context)
+                        .embyConnectPartialContent(_dashboardWarning!)),
+                    leading: const Icon(Icons.info_outline),
+                    actions: [
+                      TextButton(
+                        onPressed: () => unawaited(_loadDashboard()),
+                        child: Text(S.of(context).retry),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (_connected &&
+                _libraries.isEmpty &&
+                _continueWatching.isEmpty &&
+                _latestItems.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.video_library_outlined, size: 44),
+                        const SizedBox(height: 16),
+                        Text(S.of(context).embyNoContent,
+                            style: Theme.of(context).textTheme.titleLarge),
+                        const SizedBox(height: 8),
+                        Text(S.of(context).embyNoContentHint,
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 20),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            OutlinedButton(
+                              onPressed: _goToServerList,
+                              child: Text(S.of(context).embyBackToLibrary),
+                            ),
+                            FilledButton(
+                              onPressed: () => unawaited(_loadDashboard()),
+                              child: Text(S.of(context).retry),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             // 1. 全出血轮播横幅 (如果有最新内容)
             if (_latestItems.isNotEmpty)
               SliverToBoxAdapter(
@@ -2411,9 +2624,25 @@ class _EmbyPageState extends State<EmbyPage> {
     );
 
     if (widget.embedded) {
-      return ColoredBox(
-        color: EmbyColors.of(context).workspaceCanvas,
-        child: dashboardBody,
+      return _buildWorkspacePage(
+        toolbarKey: const ValueKey('emby-dashboard-toolbar'),
+        title: _activeServer?.name ?? 'Emby',
+        titleWidget: WorkspaceBreadcrumbs(entries: [
+          WorkspaceBreadcrumb(
+            label: S.of(context).navMediaLibrary,
+            onTap: _goToServerList,
+          ),
+          WorkspaceBreadcrumb(label: _activeServer?.name ?? 'Emby'),
+        ]),
+        onBack: _goToServerList,
+        actions: [
+          WorkspaceIconButton(
+            icon: Icons.refresh_rounded,
+            tooltip: S.of(context).embyRefresh,
+            onPressed: () => unawaited(_loadDashboard()),
+          ),
+        ],
+        body: dashboardBody,
       );
     }
 
@@ -2539,8 +2768,12 @@ class _EmbyPageState extends State<EmbyPage> {
                               const Color(0xFF130D08).withValues(alpha: 0.10),
                               Colors.transparent,
                               const Color(0xFF18110B).withValues(alpha: 0.12),
-                              EmbyColors.of(context).background.withValues(alpha: 0.18),
-                              EmbyColors.of(context).background.withValues(alpha: 0.82),
+                              EmbyColors.of(context)
+                                  .background
+                                  .withValues(alpha: 0.18),
+                              EmbyColors.of(context)
+                                  .background
+                                  .withValues(alpha: 0.82),
                               EmbyColors.of(context).background,
                             ],
                             stops: const [0.0, 0.24, 0.52, 0.68, 0.88, 1.0],
@@ -2658,35 +2891,6 @@ class _EmbyPageState extends State<EmbyPage> {
               );
             },
           ),
-          if (widget.embedded)
-            Positioned(
-              top: 22,
-              left: 24,
-              right: 24,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        _activeServer?.name ?? 'Emby',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: EmbyColors.of(context).textPrimary,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.8,
-                          height: 1.0,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(children: _buildDashboardInlineActions()),
-                ],
-              ),
-            ),
           if (featuredItems.length > 1)
             Positioned(
               left: 16,
@@ -2696,10 +2900,16 @@ class _EmbyPageState extends State<EmbyPage> {
                 child: _buildCarouselArrow(
                   icon: Icons.chevron_left_rounded,
                   onTap: () {
-                    if (_carouselController.page != null &&
-                        _carouselController.page! > 0) {
+                    final page = _carouselController.page?.round() ?? 0;
+                    if (page > 0) {
                       _carouselController.previousPage(
                         duration: const Duration(milliseconds: 320),
+                        curve: Curves.easeOutCubic,
+                      );
+                    } else {
+                      _carouselController.animateToPage(
+                        featuredItems.length - 1,
+                        duration: const Duration(milliseconds: 380),
                         curve: Curves.easeOutCubic,
                       );
                     }
@@ -2716,10 +2926,16 @@ class _EmbyPageState extends State<EmbyPage> {
                 child: _buildCarouselArrow(
                   icon: Icons.chevron_right_rounded,
                   onTap: () {
-                    if (_carouselController.page != null &&
-                        _carouselController.page! < featuredItems.length - 1) {
+                    final page = _carouselController.page?.round() ?? 0;
+                    if (page < featuredItems.length - 1) {
                       _carouselController.nextPage(
                         duration: const Duration(milliseconds: 320),
+                        curve: Curves.easeOutCubic,
+                      );
+                    } else {
+                      _carouselController.animateToPage(
+                        0,
+                        duration: const Duration(milliseconds: 380),
                         curve: Curves.easeOutCubic,
                       );
                     }
@@ -2910,7 +3126,8 @@ class _EmbyPageState extends State<EmbyPage> {
           ),
           child: Text(
             S.of(context).embyNoContent,
-            style: TextStyle(color: EmbyColors.of(context).textTertiary, fontSize: 13),
+            style: TextStyle(
+                color: EmbyColors.of(context).textTertiary, fontSize: 13),
           ),
         ),
       );
@@ -2935,107 +3152,112 @@ class _EmbyPageState extends State<EmbyPage> {
         ? (item['RecursiveItemCount'] ?? item['ChildCount'])
         : item['ChildCount'];
 
-    return GestureDetector(
-      onTap: () => _handleItemClick(item),
-      child: Container(
-        width: 160,
-        margin: const EdgeInsets.only(right: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 海报图片 - 现代化设计
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  boxShadow: EmbyColors.of(context).cardShadow,
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // 背景和图片
-                      Container(
-                        color: EmbyColors.of(context).primaryLight,
-                        child: Image.network(
-                          _imageUrl(itemId, maxWidth: 400),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Center(
-                            child: Icon(
-                              _itemIcon(type),
-                              color: EmbyColors.of(context).primary.withOpacity(0.3),
-                              size: 40,
-                            ),
-                          ),
-                        ),
-                      ),
-                      // 渐变遮罩
-                      Positioned.fill(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.transparent,
-                                Colors.black.withOpacity(0.4),
-                              ],
-                              stops: const [0.6, 1.0],
-                            ),
-                          ),
-                        ),
-                      ),
-                      // 剧集数标签（如果有）
-                      if (type == 'Series' && childCount != null)
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: EmbyColors.of(context).primary,
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radiusSmall),
-                            ),
-                            child: Text(
-                              '$childCount',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => _handleItemClick(item),
+        child: Container(
+          width: 160,
+          margin: const EdgeInsets.only(right: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 海报图片 - 现代化设计
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                    boxShadow: EmbyColors.of(context).cardShadow,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // 背景和图片
+                        Container(
+                          color: EmbyColors.of(context).primaryLight,
+                          child: Image.network(
+                            _imageUrl(itemId, maxWidth: 400),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Center(
+                              child: Icon(
+                                _itemIcon(type),
+                                color: EmbyColors.of(context)
+                                    .primary
+                                    .withOpacity(0.3),
+                                size: 40,
                               ),
                             ),
                           ),
                         ),
-                    ],
+                        // 渐变遮罩
+                        Positioned.fill(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withOpacity(0.4),
+                                ],
+                                stops: const [0.6, 1.0],
+                              ),
+                            ),
+                          ),
+                        ),
+                        // 剧集数标签（如果有）
+                        if (type == 'Series' && childCount != null)
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: EmbyColors.of(context).primary,
+                                borderRadius:
+                                    BorderRadius.circular(AppTheme.radiusSmall),
+                              ),
+                              child: Text(
+                                '$childCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            // 标题
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: EmbyColors.of(context).textPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            // 年份
-            if (year.isNotEmpty)
+              const SizedBox(height: 8),
+              // 标题
               Text(
-                year,
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: EmbyColors.of(context).textSecondary,
-                  fontSize: 11,
+                  color: EmbyColors.of(context).textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-          ],
+              // 年份
+              if (year.isNotEmpty)
+                Text(
+                  year,
+                  style: TextStyle(
+                    color: EmbyColors.of(context).textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -3101,7 +3323,9 @@ class _EmbyPageState extends State<EmbyPage> {
                       child: Icon(
                         Icons.image_outlined,
                         size: 40,
-                        color: EmbyColors.of(context).textTertiary.withOpacity(0.3),
+                        color: EmbyColors.of(context)
+                            .textTertiary
+                            .withOpacity(0.3),
                       ),
                     );
                   },
@@ -3146,7 +3370,9 @@ class _EmbyPageState extends State<EmbyPage> {
 
   Widget _buildBrowserPage() {
     final sortMenu = PopupMenuButton<String>(
-      icon: const Icon(Icons.sort_rounded),
+      key: const ValueKey('emby-browser-sort'),
+      padding: EdgeInsets.zero,
+      icon: const Icon(Icons.sort_rounded, size: 18),
       tooltip: S.of(context).embySortTooltip,
       onSelected: (value) {
         setState(() {
@@ -3182,7 +3408,9 @@ class _EmbyPageState extends State<EmbyPage> {
       IconButton(
         icon: Icon(
             _isGridView ? Icons.view_list_rounded : Icons.grid_view_rounded),
-        tooltip: _isGridView ? S.of(context).embyListView : S.of(context).embyGridView,
+        tooltip: _isGridView
+            ? S.of(context).embyListView
+            : S.of(context).embyGridView,
         onPressed: () {
           setState(() => _isGridView = !_isGridView);
         },
@@ -3194,56 +3422,31 @@ class _EmbyPageState extends State<EmbyPage> {
       ),
     ];
 
-    final embeddedBrowserActions = [
-      _buildEmbeddedActionShell(
-        tooltip: S.of(context).embySortTooltip,
-        child: PopupMenuButton<String>(
-          icon: Icon(
-            Icons.sort_rounded,
-            size: 18,
-            color: EmbyColors.of(context).textPrimary,
-          ),
-          tooltip: S.of(context).embySortTooltip,
-          padding: EdgeInsets.zero,
-          splashRadius: 20,
-          onSelected: (value) {
-            setState(() {
-              _sortBy = value;
-            });
-            if (_navigationStack.isNotEmpty) {
-              final current = _navigationStack.last;
-              _loadBrowserItems(current[0], current[1], recursive: true);
-            }
-          },
-          itemBuilder: (context) => [
-            PopupMenuItem(
-              value: 'DateCreated',
-              child: Text(S.of(context).embyLatestAdded),
-            ),
-            PopupMenuItem(
-              value: 'SortName',
-              child: Text(S.of(context).embyServerName),
-            ),
-            PopupMenuItem(
-              value: 'ProductionYear',
-              child: Text(S.of(context).embyYearSort),
-            ),
-            PopupMenuItem(
-              value: 'CommunityRating',
-              child: Text(S.of(context).embyRatingSort),
-            ),
-          ],
-        ),
-      ),
-      _buildEmbeddedActionButton(
-        icon: _isGridView ? Icons.view_list_rounded : Icons.grid_view_rounded,
-        tooltip: _isGridView ? S.of(context).embyListView : S.of(context).embyGridView,
+    final embeddedBrowserActions = <Widget>[
+      WorkspaceIconButton(
+        key: const ValueKey('emby-browser-refresh'),
+        icon: Icons.refresh_rounded,
+        tooltip: S.of(context).embyRefresh,
         onPressed: () {
-          setState(() => _isGridView = !_isGridView);
+          if (_navigationStack.isNotEmpty) {
+            final current = _navigationStack.last;
+            unawaited(
+                _loadBrowserItems(current[0], current[1], recursive: true));
+          }
         },
       ),
-      _buildEmbeddedActionButton(
-        icon: Icons.home_rounded,
+      SizedBox(width: 32, height: 32, child: sortMenu),
+      WorkspaceIconButton(
+        key: const ValueKey('emby-browser-view'),
+        icon: _isGridView ? Icons.view_list_rounded : Icons.grid_view_rounded,
+        tooltip: _isGridView
+            ? S.of(context).embyListView
+            : S.of(context).embyGridView,
+        onPressed: () => setState(() => _isGridView = !_isGridView),
+      ),
+      WorkspaceIconButton(
+        key: const ValueKey('emby-browser-home'),
+        icon: Icons.home_outlined,
         tooltip: S.of(context).embyHome,
         onPressed: _goToDashboard,
       ),
@@ -3251,7 +3454,7 @@ class _EmbyPageState extends State<EmbyPage> {
 
     final browserBody = Column(
       children: [
-        if (_navigationStack.isNotEmpty)
+        if (!widget.embedded && _navigationStack.isNotEmpty)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             color: EmbyColors.of(context).cardBackground,
@@ -3317,22 +3520,24 @@ class _EmbyPageState extends State<EmbyPage> {
               ],
             ),
           ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          alignment: Alignment.centerLeft,
-          child: Text(
-            S.of(context).embyItemCount(_browseItems.length),
-            style: TextStyle(
-              color: EmbyColors.of(context).textSecondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+        if (!widget.embedded)
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              S.of(context).embyItemCount(_browseItems.length),
+              style: TextStyle(
+                color: EmbyColors.of(context).textSecondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
-        ),
         Expanded(
           child: _isLoadingBrowse
               ? Center(
-                  child: CircularProgressIndicator(color: EmbyColors.of(context).primary),
+                  child: CircularProgressIndicator(
+                      color: EmbyColors.of(context).primary),
                 )
               : _browseItems.isEmpty
                   ? Center(
@@ -3349,8 +3554,9 @@ class _EmbyPageState extends State<EmbyPage> {
                             child: Icon(
                               Icons.folder_open_rounded,
                               size: 40,
-                              color:
-                                  EmbyColors.of(context).textTertiary.withValues(alpha: 0.72),
+                              color: EmbyColors.of(context)
+                                  .textTertiary
+                                  .withValues(alpha: 0.72),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -3384,33 +3590,36 @@ class _EmbyPageState extends State<EmbyPage> {
       final currentTitle = _navigationStack.isNotEmpty
           ? _navigationStack.last[1]
           : (_activeServer?.name ?? S.of(context).embyMediaContent);
-      return ColoredBox(
-        color: EmbyColors.of(context).workspaceCanvas,
-        child: Column(
-          children: [
-            _buildEmbeddedSectionHeader(
-              title: currentTitle,
-              subtitle: _navigationStack.length > 1
-                  ? S.of(context).embyContinueBrowse
-                  : S.of(context).embyBrowseSubtitle,
-              actions: [
-                _buildEmbeddedActionButton(
-                  icon: Icons.arrow_back_rounded,
-                  tooltip: S.of(context).embyBack,
-                  onPressed: _goBack,
-                ),
-                const SizedBox(width: 10),
-                ...embeddedBrowserActions.map(
-                  (action) => Padding(
-                    padding: const EdgeInsets.only(left: 10),
-                    child: action,
-                  ),
-                ),
-              ],
+      return _buildWorkspacePage(
+        toolbarKey: const ValueKey('emby-browser-toolbar'),
+        title: currentTitle,
+        titleWidget: WorkspaceBreadcrumbs(entries: [
+          WorkspaceBreadcrumb(
+            label: S.of(context).navMediaLibrary,
+            onTap: _goToServerList,
+          ),
+          WorkspaceBreadcrumb(
+            label: _activeServer?.name ?? 'Emby',
+            onTap: _goToDashboard,
+          ),
+          for (var i = 0; i < _navigationStack.length; i++)
+            WorkspaceBreadcrumb(
+              label: _navigationStack[i][1],
+              onTap: i < _navigationStack.length - 1
+                  ? () {
+                      setState(() => _navigationStack =
+                          _navigationStack.sublist(0, i + 1));
+                      final current = _navigationStack.last;
+                      unawaited(_loadBrowserItems(current[0], current[1],
+                          recursive: true));
+                    }
+                  : null,
             ),
-            Expanded(child: browserBody),
-          ],
-        ),
+        ]),
+        metadata: S.of(context).embyItemCount(_browseItems.length),
+        onBack: _goBack,
+        actions: embeddedBrowserActions,
+        body: browserBody,
       );
     }
 
@@ -3433,8 +3642,8 @@ class _EmbyPageState extends State<EmbyPage> {
   Widget _buildGridView() {
     return ScrollbarTheme(
       data: ScrollbarThemeData(
-        thumbColor:
-            MaterialStateProperty.all(EmbyColors.of(context).primary.withOpacity(0.4)),
+        thumbColor: MaterialStateProperty.all(
+            EmbyColors.of(context).primary.withOpacity(0.4)),
         trackBorderColor: MaterialStateProperty.all(Colors.transparent),
         crossAxisMargin: 2,
         mainAxisMargin: 2,
@@ -3468,8 +3677,8 @@ class _EmbyPageState extends State<EmbyPage> {
   Widget _buildListView() {
     return ScrollbarTheme(
       data: ScrollbarThemeData(
-        thumbColor:
-            MaterialStateProperty.all(EmbyColors.of(context).primary.withOpacity(0.4)),
+        thumbColor: MaterialStateProperty.all(
+            EmbyColors.of(context).primary.withOpacity(0.4)),
         trackBorderColor: MaterialStateProperty.all(Colors.transparent),
         crossAxisMargin: 2,
         mainAxisMargin: 2,
@@ -3617,7 +3826,9 @@ class _EmbyPageState extends State<EmbyPage> {
       final mins = runtime ~/ 10000000 ~/ 60;
       final hours = mins ~/ 60;
       final m = mins % 60;
-      runtimeStr = hours > 0 ? S.of(context).embyDurationHoursMinutes(hours, m) : S.of(context).embyDurationMinutes(m);
+      runtimeStr = hours > 0
+          ? S.of(context).embyDurationHoursMinutes(hours, m)
+          : S.of(context).embyDurationMinutes(m);
     }
 
     final screenHeight = MediaQuery.of(context).size.height;
@@ -3803,7 +4014,7 @@ class _EmbyPageState extends State<EmbyPage> {
                                     fontSize: 32,
                                     fontWeight: FontWeight.w900,
                                     height: 1.1,
-                                    letterSpacing: -0.5,
+                                    letterSpacing: 0,
                                   ),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
@@ -3930,15 +4141,18 @@ class _EmbyPageState extends State<EmbyPage> {
                       ),
                       const SizedBox(height: 16),
                       _detailRow(S.of(context).embyType, type),
-                      if (year != null) _detailRow(S.of(context).embyYearSort, year),
+                      if (year != null)
+                        _detailRow(S.of(context).embyYearSort, year),
                       if (officialRating != null)
                         _detailRow(S.of(context).embyRating, officialRating),
-                      if (runtimeStr != null) _detailRow(S.of(context).embyRuntime, runtimeStr),
+                      if (runtimeStr != null)
+                        _detailRow(S.of(context).embyRuntime, runtimeStr),
                       if (rating != null)
-                        _detailRow(
-                            S.of(context).embyRatingSort, '★ ${(rating as num).toStringAsFixed(1)}/10'),
+                        _detailRow(S.of(context).embyRatingSort,
+                            '★ ${(rating as num).toStringAsFixed(1)}/10'),
                       if (item['OriginalTitle'] != null)
-                        _detailRow(S.of(context).embyOriginalTitle, item['OriginalTitle']),
+                        _detailRow(S.of(context).embyOriginalTitle,
+                            item['OriginalTitle']),
                     ],
                   ),
                 ),
@@ -3952,41 +4166,44 @@ class _EmbyPageState extends State<EmbyPage> {
             ],
           ),
 
-          // 4. 浮动导航按钮 (固定在屏幕上方)
-          Positioned(
-            top: topPadding + 16,
-            left: 16,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.6),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                    color: Colors.black87, size: 18),
-                onPressed: _goBack,
-                padding: const EdgeInsets.all(12),
-                constraints: const BoxConstraints(),
-              ),
-            ),
-          ),
-          Positioned(
-            top: topPadding + 16,
-            right: 16,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.6),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: IconButton(
-                icon: const Icon(Icons.more_horiz_rounded,
-                    color: Colors.black87, size: 24),
-                onPressed: _goToDashboard,
-                padding: const EdgeInsets.all(12),
-                constraints: const BoxConstraints(),
+          // Standalone/mobile details keep their floating navigation. Embedded
+          // desktop details use the shared toolbar, without duplicate buttons.
+          if (!widget.embedded)
+            Positioned(
+              top: topPadding + 16,
+              left: 16,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.6),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                      color: Colors.black87, size: 18),
+                  onPressed: _goBack,
+                  padding: const EdgeInsets.all(12),
+                  constraints: const BoxConstraints(),
+                ),
               ),
             ),
-          ),
+          if (!widget.embedded)
+            Positioned(
+              top: topPadding + 16,
+              right: 16,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.6),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.more_horiz_rounded,
+                      color: Colors.black87, size: 24),
+                  onPressed: _goToDashboard,
+                  padding: const EdgeInsets.all(12),
+                  constraints: const BoxConstraints(),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -4002,7 +4219,8 @@ class _EmbyPageState extends State<EmbyPage> {
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: EmbyColors.of(context).textTertiary))));
+                        strokeWidth: 2,
+                        color: EmbyColors.of(context).textTertiary))));
       }
       return const SizedBox();
     }
@@ -4094,7 +4312,8 @@ class _EmbyPageState extends State<EmbyPage> {
                     items: audioStreams,
                     valueKey: 'Index',
                     displayBuilder: (item) {
-                      return item['DisplayTitle']?.toString() ?? S.of(context).embyUnknown;
+                      return item['DisplayTitle']?.toString() ??
+                          S.of(context).embyUnknown;
                     },
                     onChanged: (val) {
                       if (val != null)
@@ -4123,7 +4342,8 @@ class _EmbyPageState extends State<EmbyPage> {
 
     String getDisplayText(dynamic item) {
       if (displayBuilder != null) return displayBuilder(item);
-      if (displayKey != null) return item[displayKey]?.toString() ?? S.of(context).embyUnknown;
+      if (displayKey != null)
+        return item[displayKey]?.toString() ?? S.of(context).embyUnknown;
       return S.of(context).embyUnknown;
     }
 
@@ -4246,11 +4466,14 @@ class _EmbyPageState extends State<EmbyPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (videoStream != null)
-                _buildStreamCard(S.of(context).embyVideo, Icons.videocam_rounded, videoStream),
+                _buildStreamCard(S.of(context).embyVideo,
+                    Icons.videocam_rounded, videoStream),
               if (audioStream != null)
-                _buildStreamCard(S.of(context).embyAudio, Icons.music_note_rounded, audioStream),
+                _buildStreamCard(S.of(context).embyAudio,
+                    Icons.music_note_rounded, audioStream),
               if (subtitleStream != null)
-                _buildStreamCard(S.of(context).embySubtitle, Icons.subtitles_rounded, subtitleStream),
+                _buildStreamCard(S.of(context).embySubtitle,
+                    Icons.subtitles_rounded, subtitleStream),
             ],
           ),
         ),
@@ -4275,24 +4498,32 @@ class _EmbyPageState extends State<EmbyPage> {
     addProp(S.of(context).embyStreamTitle,
         stream['DisplayTitle']?.toString() ?? stream['Title']?.toString());
     addProp(S.of(context).embyStreamLanguage, stream['Language']);
-    addProp(S.of(context).embyStreamCodec, stream['Codec']?.toString().toUpperCase());
+    addProp(S.of(context).embyStreamCodec,
+        stream['Codec']?.toString().toUpperCase());
 
     if (type == 'Video') {
       addProp(S.of(context).embyStreamProfile, stream['Profile']);
       addProp(S.of(context).embyStreamLevel, stream['Level']?.toString());
       if (stream['Width'] != null && stream['Height'] != null) {
-        addProp(S.of(context).embyStreamResolution, '${stream['Width']}x${stream['Height']}');
+        addProp(S.of(context).embyStreamResolution,
+            '${stream['Width']}x${stream['Height']}');
       }
       addProp(S.of(context).embyStreamAspectRatio, stream['AspectRatio']);
-      addProp(S.of(context).embyStreamInterlaced, stream['IsInterlaced'] == true ? S.of(context).embyYes : S.of(context).embyNo);
+      addProp(
+          S.of(context).embyStreamInterlaced,
+          stream['IsInterlaced'] == true
+              ? S.of(context).embyYes
+              : S.of(context).embyNo);
       addProp(
           S.of(context).embyStreamFrameRate,
           stream['RealFrameRate']?.toString() ??
               stream['AverageFrameRate']?.toString());
       if (stream['BitRate'] != null) {
-        addProp(S.of(context).embyStreamBitrate, '${(stream['BitRate'] / 1000).round()} kbps');
+        addProp(S.of(context).embyStreamBitrate,
+            '${(stream['BitRate'] / 1000).round()} kbps');
       }
-      addProp(S.of(context).embyStreamVideoRange, stream['VideoRangeType'] ?? stream['VideoRange']);
+      addProp(S.of(context).embyStreamVideoRange,
+          stream['VideoRangeType'] ?? stream['VideoRange']);
       addProp(S.of(context).embyStreamColorPrimaries, stream['ColorPrimaries']);
       addProp(S.of(context).embyStreamColorSpace, stream['ColorSpace']);
       addProp(S.of(context).embyStreamColorTransfer, stream['ColorTransfer']);
@@ -4300,25 +4531,48 @@ class _EmbyPageState extends State<EmbyPage> {
         addProp(S.of(context).embyStreamBitDepth, '${stream['BitDepth']} bit');
       }
       addProp(S.of(context).embyStreamPixelFormat, stream['PixelFormat']);
-      addProp(S.of(context).embyStreamRefFrames, stream['RefFrames']?.toString());
+      addProp(
+          S.of(context).embyStreamRefFrames, stream['RefFrames']?.toString());
     } else if (type == 'Audio') {
       addProp(S.of(context).embyStreamChannelLayout, stream['ChannelLayout']);
       if (stream['Channels'] != null) {
         addProp(S.of(context).embyStreamChannels, '${stream['Channels']} ch');
       }
       if (stream['SampleRate'] != null) {
-        addProp(S.of(context).embyStreamSampleRate, '${stream['SampleRate']} Hz');
+        addProp(
+            S.of(context).embyStreamSampleRate, '${stream['SampleRate']} Hz');
       }
-      addProp(S.of(context).embyStreamInterlaced, stream['IsInterlaced'] == true ? S.of(context).embyYes : S.of(context).embyNo);
+      addProp(
+          S.of(context).embyStreamInterlaced,
+          stream['IsInterlaced'] == true
+              ? S.of(context).embyYes
+              : S.of(context).embyNo);
       if (stream['BitRate'] != null) {
-        addProp(S.of(context).embyStreamBitrate, '${(stream['BitRate'] / 1000).round()} kbps');
+        addProp(S.of(context).embyStreamBitrate,
+            '${(stream['BitRate'] / 1000).round()} kbps');
       }
-      addProp(S.of(context).embyStreamDefault, stream['IsDefault'] == true ? S.of(context).embyYes : S.of(context).embyNo);
+      addProp(
+          S.of(context).embyStreamDefault,
+          stream['IsDefault'] == true
+              ? S.of(context).embyYes
+              : S.of(context).embyNo);
     } else if (type == 'Subtitle') {
       addProp(S.of(context).embyStreamEmbeddedTitle, stream['Title']);
-      addProp(S.of(context).embyStreamInterlaced, stream['IsInterlaced'] == true ? S.of(context).embyYes : S.of(context).embyNo);
-      addProp(S.of(context).embyStreamDefault, stream['IsDefault'] == true ? S.of(context).embyYes : S.of(context).embyNo);
-      addProp(S.of(context).embyStreamForced, stream['IsForced'] == true ? S.of(context).embyYes : S.of(context).embyNo);
+      addProp(
+          S.of(context).embyStreamInterlaced,
+          stream['IsInterlaced'] == true
+              ? S.of(context).embyYes
+              : S.of(context).embyNo);
+      addProp(
+          S.of(context).embyStreamDefault,
+          stream['IsDefault'] == true
+              ? S.of(context).embyYes
+              : S.of(context).embyNo);
+      addProp(
+          S.of(context).embyStreamForced,
+          stream['IsForced'] == true
+              ? S.of(context).embyYes
+              : S.of(context).embyNo);
     }
 
     return Container(
@@ -4459,7 +4713,8 @@ class _EmbyPageState extends State<EmbyPage> {
                     _seriesSeasons.length,
                     (i) => DropdownMenuItem(
                       value: i,
-                      child: Text(_seriesSeasons[i]['Name'] ?? '${S.of(context).embySeason} ${i + 1}'),
+                      child: Text(_seriesSeasons[i]['Name'] ??
+                          '${S.of(context).embySeason} ${i + 1}'),
                     ),
                   ),
                   onChanged: (val) {
@@ -4607,7 +4862,9 @@ class _EmbyPageState extends State<EmbyPage> {
                               width: 48,
                               height: 48,
                               decoration: BoxDecoration(
-                                color: EmbyColors.of(context).primary.withOpacity(0.9),
+                                color: EmbyColors.of(context)
+                                    .primary
+                                    .withOpacity(0.9),
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(

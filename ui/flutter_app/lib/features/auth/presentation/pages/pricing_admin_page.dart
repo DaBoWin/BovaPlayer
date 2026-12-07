@@ -178,7 +178,7 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
             fontSize: DesignSystem.textLg,
             fontWeight: DesignSystem.weightSemibold,
             color: DesignSystem.neutral900,
-            letterSpacing: -0.3,
+            letterSpacing: 0,
           ),
         ),
         actions: [
@@ -309,7 +309,7 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
                   fontSize: 30,
                   fontWeight: DesignSystem.weightBold,
                   color: DesignSystem.neutral900,
-                  letterSpacing: -0.8,
+                  letterSpacing: 0,
                   height: 1.0,
                 ),
               ),

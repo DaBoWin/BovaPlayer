@@ -15,6 +15,7 @@ class MediaLibraryOverview extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onAddSource;
   final ValueChanged<MediaSource> onOpenSource;
+  final VoidCallback? onOpenIndex;
   final ValueChanged<MediaSource> onOpenSourceOptions;
 
   const MediaLibraryOverview({
@@ -26,6 +27,7 @@ class MediaLibraryOverview extends StatelessWidget {
     required this.onAddSource,
     required this.onOpenSource,
     required this.onOpenSourceOptions,
+    this.onOpenIndex,
   });
 
   @override
@@ -42,9 +44,13 @@ class MediaLibraryOverview extends StatelessWidget {
           horizontalPadding,
           DesignSystem.space3,
           horizontalPadding,
-          DesignSystem.space8,
+          DesignSystem.isMobile(context) ? 112 : DesignSystem.space8,
         ),
         children: [
+          if (onOpenIndex != null) ...[
+            _IndexedLibraryEntry(onOpen: onOpenIndex!),
+            const SizedBox(height: DesignSystem.space4),
+          ],
           if (errorMessage != null) ...[
             _InlineErrorBanner(message: errorMessage!),
             const SizedBox(height: DesignSystem.space4),
@@ -130,42 +136,45 @@ class _SourceGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final crossAxisCount = DesignSystem.isDesktop(context) ? 2 : 1;
-    final rows = <Widget>[];
+    return LayoutBuilder(builder: (context, constraints) {
+      // Size the cards to this workspace, not the platform or outer window.
+      final crossAxisCount = constraints.maxWidth >= 640 ? 2 : 1;
+      final rows = <Widget>[];
 
-    for (int i = 0; i < sources.length; i += crossAxisCount) {
-      final rowChildren = <Widget>[];
-      for (int j = 0; j < crossAxisCount; j++) {
-        final index = i + j;
-        if (index < sources.length) {
-          rowChildren.add(
-            Expanded(
-              child: _SourceGridItem(
-                source: sources[index],
-                onTap: () => onOpenSource(sources[index]),
-                onMoreTap: () => onOpenSourceOptions(sources[index]),
+      for (int i = 0; i < sources.length; i += crossAxisCount) {
+        final rowChildren = <Widget>[];
+        for (int j = 0; j < crossAxisCount; j++) {
+          final index = i + j;
+          if (index < sources.length) {
+            rowChildren.add(
+              Expanded(
+                child: _SourceGridItem(
+                  source: sources[index],
+                  onTap: () => onOpenSource(sources[index]),
+                  onMoreTap: () => onOpenSourceOptions(sources[index]),
+                ),
               ),
+            );
+          } else {
+            rowChildren.add(const Expanded(child: SizedBox()));
+          }
+          if (j < crossAxisCount - 1) {
+            rowChildren.add(const SizedBox(width: DesignSystem.space3));
+          }
+        }
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: DesignSystem.space3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: rowChildren,
             ),
-          );
-        } else {
-          rowChildren.add(const Expanded(child: SizedBox()));
-        }
-        if (j < crossAxisCount - 1) {
-          rowChildren.add(const SizedBox(width: DesignSystem.space3));
-        }
-      }
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: DesignSystem.space3),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: rowChildren,
           ),
-        ),
-      );
-    }
+        );
+      }
 
-    return Column(children: rows);
+      return Column(children: rows);
+    });
   }
 }
 
@@ -238,7 +247,7 @@ class _SourceGridItem extends StatelessWidget {
                     fontSize: DesignSystem.textBase,
                     fontWeight: DesignSystem.weightSemibold,
                     color: scheme.onSurface,
-                    letterSpacing: -0.2,
+                    letterSpacing: 0,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -401,6 +410,57 @@ class _EmptyLibrary extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 进入「已索引媒体库」的入口。
+///
+/// 索引由 Rust 维护，这里只是导航，不自行扫描或计算 id。
+class _IndexedLibraryEntry extends StatelessWidget {
+  final VoidCallback onOpen;
+
+  const _IndexedLibraryEntry({required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return BovaCard(
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.all(DesignSystem.space4),
+          child: Row(
+            children: [
+              Icon(BovaIcons.library.outline, size: 22, color: colors.primary),
+              const SizedBox(width: DesignSystem.space3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      S.of(context).indexedLibraryEntryTitle,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      S.of(context).indexedLibraryEntrySubtitle,
+                      style: TextStyle(
+                          fontSize: 12, color: colors.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right,
+                  size: 20, color: colors.onSurfaceVariant),
+            ],
           ),
         ),
       ),

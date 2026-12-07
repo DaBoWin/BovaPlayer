@@ -1,30 +1,40 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:bova_player_flutter/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  TestWidgetsFlutterBinding.ensureInitialized();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    dotenv.testLoad(fileInput: 'ENVIRONMENT=test\nENABLE_ANALYTICS=false');
+    await Supabase.initialize(
+      url: 'http://127.0.0.1:54321',
+      anonKey: 'TOKEN',
+      authOptions: const FlutterAuthClientOptions(
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+        localStorage: EmptyLocalStorage(),
+      ),
+    );
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  tearDownAll(() async => Supabase.instance.dispose());
+
+  testWidgets('BovaPlayer renders its real unauthenticated application shell',
+      (tester) async {
+    await tester.pumpWidget(const BovaPlayerApp());
     await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.title, 'BovaPlayer');
+    expect(find.byType(AuthWrapper), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    // No obsolete Flutter counter/MyApp assumptions and no live cloud login.
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

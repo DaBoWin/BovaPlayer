@@ -15,7 +15,8 @@ class AccountColors {
   final bool isSweetie;
   final ColorScheme colorScheme;
 
-  AccountColors._(this.isDark, this.isCyberpunk, this.isSweetie, this.colorScheme);
+  AccountColors._(
+      this.isDark, this.isCyberpunk, this.isSweetie, this.colorScheme);
 
   factory AccountColors.of(BuildContext context) {
     final brightness = Theme.of(context).brightness;
@@ -104,8 +105,8 @@ class AccountPalette {
         return const AccountPalette(
           base: Color(0xFFFBCFE8),
           surface: Color(0xFFFFF4FA),
-          deep: Color(0xFFE11D48),
-          text: Color(0xFFE11D48),
+          deep: DesignSystem.brandPrimary,
+          text: DesignSystem.brandPrimary,
           icon: Icons.person_outline,
         );
       case AccountType.pro:

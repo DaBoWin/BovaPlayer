@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../data/services/backend_preflight.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/services/auth_service.dart';
 import '../../../sync/domain/services/sync_service.dart';
 import '../../../sync/data/repositories/sync_repository_impl.dart';
 import '../../../sync/domain/services/device_service.dart';
+import '../../../discover/services/tmdb_credentials.dart';
 
 /// 认证状态
 enum AuthState {
@@ -22,6 +26,7 @@ class AuthProvider with ChangeNotifier {
   final AuthService _authService;
   SyncService? _syncService;
   DeviceService? _deviceService;
+  StreamSubscription<User?>? _authSub;
 
   AuthState _state = AuthState.initial;
   User? _user;
@@ -52,6 +57,7 @@ class AuthProvider with ChangeNotifier {
 
       if (user != null) {
         _user = user;
+        await TmdbCredentials.load(userId: user.id);
         _setState(AuthState.authenticated);
 
         // 检查是否需要设置密码以启用同步
@@ -61,8 +67,10 @@ class AuthProvider with ChangeNotifier {
       }
 
       // 监听认证状态变化
-      _authService.authStateChanges.listen((user) {
+      _authSub?.cancel();
+      _authSub = _authService.authStateChanges.listen((user) {
         _user = user;
+        unawaited(TmdbCredentials.load(userId: user?.id));
         if (user != null) {
           _setState(AuthState.authenticated);
           _checkSyncPasswordStatus();
@@ -136,6 +144,15 @@ class AuthProvider with ChangeNotifier {
       debugPrint('[Auth] 🔐 开始登录...');
       _setState(AuthState.loading);
 
+      // 先确认后端可用，避免把 SocketException 原文丢给用户。
+      final blocked = await BackendPreflight.check();
+      if (blocked != null) {
+        debugPrint('[Auth] ⚠️ 后端不可用: $blocked');
+        _errorMessage = blocked;
+        _setState(AuthState.unauthenticated);
+        return false;
+      }
+
       _user = await _authService.login(
         email: email,
         password: password,
@@ -148,9 +165,22 @@ class AuthProvider with ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('[Auth] ❌ 登录失败：$e');
-      _setError(e.toString());
+      _setError(_readableError(e));
       return false;
     }
+  }
+
+  /// 把原始异常整理成用户能看懂的句子。
+  static String _readableError(Object error) {
+    final text = error.toString();
+    if (text.contains('SocketException') ||
+        text.contains('Connection refused')) {
+      final url = text.contains('127.0.0.1') || text.contains('localhost')
+          ? '（当前指向本地开发栈）'
+          : '';
+      return '连不上后端$url：请检查网络，或在 .env 里换成可用的 SUPABASE_URL。';
+    }
+    return text.replaceFirst('Exception: ', '');
   }
 
   /// 执行首次同步（后台执行，不阻塞 UI）
@@ -191,42 +221,25 @@ class AuthProvider with ChangeNotifier {
 
   void _bootstrapSyncAfterPasswordAuth(String password) {
     if (_syncService == null) {
-      debugPrint('[Auth] ⚠️  同步服务未初始化，跳过自动同步');
+      debugPrint('[Auth] 同步服务未初始化，跳过自动同步');
       return;
     }
 
     final syncRepo = _syncService!.repository as SyncRepositoryImpl;
     syncRepo.setUserPassword(password);
-    debugPrint('[Auth] ✅ 已设置同步密码，准备后台同步媒体源');
+    debugPrint('[Auth] 已设置同步密码，准备后台顺序执行首次同步');
 
-    Future<void>(() async {
-      try {
-        await _syncService!.repository.syncMediaServers();
-        debugPrint('[Auth] ✅ 媒体源同步完成');
-      } catch (e, stackTrace) {
-        debugPrint('[Auth] ❌ 媒体源同步失败：$e');
-        debugPrint('[Auth] 堆栈跟踪：$stackTrace');
-      }
-    });
-
+    // _performInitialSync 内部已包含 syncAll() -> syncMediaServers()，
+    // 串行执行避免与独立 syncMediaServers() 产生并发重复插入竞态。
     Future<void>(() async {
       await _performInitialSync();
     });
   }
 
-  /// GitHub 登录
-  Future<bool> loginWithGitHub() async {
-    try {
-      _setState(AuthState.loading);
-
-      _user = await _authService.loginWithGitHub();
-
-      _setState(AuthState.authenticated);
-      return true;
-    } catch (e) {
-      _setError(e.toString());
-      return false;
-    }
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
   }
 
   /// 登出

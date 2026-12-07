@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import '../../../core/config/env_config.dart';
 import '../models/discover_feed.dart';
+import 'tmdb_credentials.dart';
 import '../models/discover_section.dart';
 import '../models/tmdb_media_item.dart';
 
@@ -14,10 +17,48 @@ class TmdbService {
 
   final http.Client _client;
   String _imageBaseUrl;
+  Future<void>? _configurationFuture;
+  final Map<String, String> _zhPosterCache = <String, String>{};
 
-  bool get isConfigured =>
-      EnvConfig.tmdbReadAccessToken.isNotEmpty ||
-      EnvConfig.tmdbApiKey.isNotEmpty;
+  /// 凭证来源见 [TmdbCredentials]：用户配置优先，其次 .env 默认值。
+  bool get isConfigured => TmdbCredentials.isConfigured;
+
+  /// 用 TMDB `/configuration` 验证尚未保存的凭证。成功返回 null，失败返回稳定错误码。
+  Future<String?> testCredentials({
+    required String readAccessToken,
+    required String apiKey,
+  }) async {
+    final token = readAccessToken.trim();
+    final key = apiKey.trim();
+    if (token.isEmpty && key.isEmpty) return 'missing_credentials';
+
+    final query = <String, String>{'language': EnvConfig.tmdbLanguage};
+    if (token.isEmpty) query['api_key'] = key;
+    final baseUrl = EnvConfig.tmdbBaseUrl.replaceFirst(RegExp(r'/$'), '');
+    final uri =
+        Uri.parse('$baseUrl/configuration').replace(queryParameters: query);
+    try {
+      final response = await _client.get(
+        uri,
+        headers: {
+          'accept': 'application/json',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode >= 200 && response.statusCode < 300) return null;
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        return 'invalid_credentials';
+      }
+      if (response.statusCode >= 500) return 'service_unavailable';
+      return 'http_${response.statusCode}';
+    } on TimeoutException {
+      return 'timeout';
+    } on SocketException {
+      return 'network_error';
+    } catch (_) {
+      return 'network_error';
+    }
+  }
 
   Future<DiscoverPayload> fetchPayload(DiscoverFeed feed) async {
     if (!isConfigured) {
@@ -46,10 +87,11 @@ class TmdbService {
     }
 
     await _ensureConfiguration();
-    return _fetchList(
+    final items = await _fetchList(
       '/search/multi',
       queryParameters: {'query': query.trim(), 'include_adult': 'false'},
     );
+    return _localizeItemsPosters(items);
   }
 
   String imageUrl(
@@ -60,7 +102,11 @@ class TmdbService {
     return '$_imageBaseUrl$size$path';
   }
 
-  Future<void> _ensureConfiguration() async {
+  Future<void> _ensureConfiguration() {
+    return _configurationFuture ??= _loadConfigurationOnce();
+  }
+
+  Future<void> _loadConfigurationOnce() async {
     if (EnvConfig.tmdbImageBaseUrl.isNotEmpty) {
       _imageBaseUrl = _normalizeImageBaseUrl(EnvConfig.tmdbImageBaseUrl);
     }
@@ -73,6 +119,7 @@ class TmdbService {
         _imageBaseUrl = _normalizeImageBaseUrl(secureBaseUrl);
       }
     } catch (_) {
+      _configurationFuture = null;
       _imageBaseUrl = _normalizeImageBaseUrl(EnvConfig.tmdbImageBaseUrl);
     }
   }
@@ -99,7 +146,7 @@ class TmdbService {
         .take(18)
         .toList();
 
-    return DiscoverPayload(
+    return _localizePayloadPosters(DiscoverPayload(
       featured: featured,
       wallItems: wall,
       sections: [
@@ -119,7 +166,7 @@ class TmdbService {
           items: responses[2].take(12).toList(),
         ),
       ],
-    );
+    ));
   }
 
   Future<DiscoverPayload> _fetchMoviePayload() async {
@@ -138,7 +185,7 @@ class TmdbService {
         .take(20)
         .toList();
 
-    return DiscoverPayload(
+    return _localizePayloadPosters(DiscoverPayload(
       featured: featured,
       wallItems: wall,
       sections: [
@@ -158,7 +205,7 @@ class TmdbService {
           items: responses[3].take(12).toList(),
         ),
       ],
-    );
+    ));
   }
 
   Future<DiscoverPayload> _fetchShowPayload() async {
@@ -176,7 +223,7 @@ class TmdbService {
         .take(20)
         .toList();
 
-    return DiscoverPayload(
+    return _localizePayloadPosters(DiscoverPayload(
       featured: featured,
       wallItems: wall,
       sections: [
@@ -196,7 +243,126 @@ class TmdbService {
           items: responses[2].take(12).toList(),
         ),
       ],
+    ));
+  }
+
+  Future<DiscoverPayload> _localizePayloadPosters(DiscoverPayload payload) async {
+    if (!EnvConfig.tmdbLanguage.startsWith('zh')) {
+      return payload;
+    }
+
+    final allItems = <TmdbMediaItem>[
+      if (payload.featured != null) payload.featured!,
+      ...payload.wallItems,
+      for (final section in payload.sections) ...section.items,
+    ];
+    await _warmChinesePosterCache(allItems);
+
+    TmdbMediaItem applyCached(TmdbMediaItem item) {
+      final path = _zhPosterCache['${item.mediaType}-${item.id}'];
+      if (path != null && path.isNotEmpty) {
+        return item.copyWith(posterPath: path);
+      }
+      return item;
+    }
+
+    return DiscoverPayload(
+      featured: payload.featured == null ? null : applyCached(payload.featured!),
+      wallItems: payload.wallItems.map(applyCached).toList(growable: false),
+      sections: [
+        for (final section in payload.sections)
+          DiscoverSection(
+            titleKey: section.titleKey,
+            subtitleKey: section.subtitleKey,
+            items: section.items.map(applyCached).toList(growable: false),
+          ),
+      ],
     );
+  }
+
+  Future<List<TmdbMediaItem>> _localizeItemsPosters(
+    List<TmdbMediaItem> items,
+  ) async {
+    if (!EnvConfig.tmdbLanguage.startsWith('zh') || items.isEmpty) {
+      return items;
+    }
+    await _warmChinesePosterCache(items);
+    return items.map((item) {
+      final path = _zhPosterCache['${item.mediaType}-${item.id}'];
+      if (path != null && path.isNotEmpty) {
+        return item.copyWith(posterPath: path);
+      }
+      return item;
+    }).toList(growable: false);
+  }
+
+  Future<void> _warmChinesePosterCache(List<TmdbMediaItem> items) async {
+    final pending = <String, TmdbMediaItem>{};
+    for (final item in items) {
+      if (item.id <= 0) continue;
+      if (item.mediaType != 'movie' && item.mediaType != 'tv') continue;
+      final key = '${item.mediaType}-${item.id}';
+      if (_zhPosterCache.containsKey(key)) continue;
+      pending.putIfAbsent(key, () => item);
+    }
+    if (pending.isEmpty) return;
+
+    final entries = pending.entries.toList(growable: false);
+    const batchSize = 6;
+    for (var i = 0; i < entries.length; i += batchSize) {
+      final batch = entries.skip(i).take(batchSize);
+      await Future.wait(
+        batch.map((entry) async {
+          final resolved = await _fetchBestChinesePoster(entry.value);
+          _zhPosterCache[entry.key] = resolved ?? '';
+        }),
+      );
+    }
+  }
+
+  Future<String?> _fetchBestChinesePoster(TmdbMediaItem item) async {
+    try {
+      final json = await _getJson(
+        '/${item.mediaType}/${item.id}/images',
+        queryParameters: const {
+          'include_image_language': 'zh,zh-CN,zh-TW,zh-HK,zh-SG',
+        },
+        timeout: const Duration(seconds: 4),
+      );
+      final posters = (json['posters'] as List?)
+              ?.whereType<Map<String, dynamic>>()
+              .where((p) {
+                final path = p['file_path']?.toString() ?? '';
+                final lang = (p['iso_639_1']?.toString() ?? '').toLowerCase();
+                return path.isNotEmpty && lang.startsWith('zh');
+              })
+              .toList() ??
+          const [];
+      if (posters.isEmpty) return null;
+
+      int langPriority(String? rawLang) {
+        final lang = (rawLang ?? '').toLowerCase();
+        if (lang == 'zh' || lang == 'zh-cn' || lang == 'zh-sg') return 2;
+        if (lang.startsWith('zh')) return 1;
+        return 0;
+      }
+
+      posters.sort((a, b) {
+        final prioCompare = langPriority(b['iso_639_1']?.toString())
+            .compareTo(langPriority(a['iso_639_1']?.toString()));
+        if (prioCompare != 0) return prioCompare;
+        final voteCountCompare = ((b['vote_count'] as num?)?.toInt() ?? 0)
+            .compareTo((a['vote_count'] as num?)?.toInt() ?? 0);
+        if (voteCountCompare != 0) return voteCountCompare;
+        final voteAvgCompare = ((b['vote_average'] as num?)?.toDouble() ?? 0)
+            .compareTo((a['vote_average'] as num?)?.toDouble() ?? 0);
+        return voteAvgCompare;
+      });
+
+      return posters.first['file_path']?.toString();
+    } catch (_) {
+      return null;
+    }
   }
 
   TmdbMediaItem? _pickFeatured(
@@ -244,15 +410,17 @@ class TmdbService {
   Future<Map<String, dynamic>> _getJson(
     String path, {
     Map<String, String>? queryParameters,
+    Duration timeout = const Duration(seconds: 12),
   }) async {
     final mergedQuery = <String, String>{
       'language': EnvConfig.tmdbLanguage,
       ...?queryParameters,
     };
 
-    if (EnvConfig.tmdbReadAccessToken.isEmpty &&
-        EnvConfig.tmdbApiKey.isNotEmpty) {
-      mergedQuery['api_key'] = EnvConfig.tmdbApiKey;
+    final token = TmdbCredentials.readAccessToken;
+    final apiKey = TmdbCredentials.apiKey;
+    if (token.isEmpty && apiKey.isNotEmpty) {
+      mergedQuery['api_key'] = apiKey;
     }
 
     final baseUrl = EnvConfig.tmdbBaseUrl.replaceFirst(RegExp(r'/$'), '');
@@ -262,15 +430,14 @@ class TmdbService {
       uri,
       headers: {
         'accept': 'application/json',
-        if (EnvConfig.tmdbReadAccessToken.isNotEmpty)
-          'Authorization': 'Bearer ${EnvConfig.tmdbReadAccessToken}',
+        if (token.isNotEmpty) 'Authorization': 'Bearer $token',
       },
-    );
+    ).timeout(timeout);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('TMDB request failed (${response.statusCode})');
     }
 
-    return jsonDecode(response.body) as Map<String, dynamic>;
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 }

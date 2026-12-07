@@ -9,6 +9,9 @@ import '../../features/auth/domain/entities/user.dart' as auth_entities;
 import '../../features/auth/presentation/pages/account_page.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart'
     as auth_provider;
+import '../../features/content_sources/models/content_source.dart';
+import '../../features/content_sources/pages/content_source_home_view.dart';
+import '../../features/content_sources/services/content_source_store.dart';
 import '../../features/discover/models/discover_feed.dart';
 import '../../features/discover/models/tmdb_media_item.dart';
 import '../../features/discover/pages/discover_bookmarks_page.dart';
@@ -84,8 +87,11 @@ class _MainNavigationState extends State<MainNavigation> {
       ValueNotifier<Map<String, DiscoverFollowSeriesState>>(const {});
 
   _AppSection _currentSection = _AppSection.discover;
+  final Set<_AppSection> _visitedSections = <_AppSection>{_AppSection.discover};
   bool _isSidebarExpanded = true;
   bool _showSettings = false;
+  int _settingsInitialTab = 0;
+  int _settingsOpenNonce = 0;
   String? _localAvatarPath;
   String? _desktopOverlayTitle;
   IconData? _desktopOverlayIcon;
@@ -173,17 +179,60 @@ class _MainNavigationState extends State<MainNavigation> {
         false;
   }
 
+  Future<void> _confirmAndLogout() async {
+    final l = S.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+        ),
+        title: Text(l.accountLogoutConfirmTitle),
+        content: Text(l.accountLogoutConfirmMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: scheme.error,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(l.accountLogoutButton),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _logout();
+    }
+  }
+
   Future<void> _logout() async {
     final authProvider =
         Provider.of<auth_provider.AuthProvider>(context, listen: false);
     await authProvider.logout();
   }
 
-  void _showComingSoon(String label) {
-    final l = S.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l.comingSoon(label))),
-    );
+  void _openSettings() => _openSettingsTab(0);
+
+  void _openSettingsTab(int tabIndex) {
+    if (DesignSystem.isDesktop(context)) {
+      setState(() {
+        _settingsInitialTab = tabIndex;
+        _settingsOpenNonce++;
+        _showSettings = true;
+      });
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SettingsPage(initialTabIndex: tabIndex),
+        ),
+      );
+    }
   }
 
   void _showWorkspaceSnackBar(String message, {bool isError = false}) {
@@ -543,6 +592,7 @@ class _MainNavigationState extends State<MainNavigation> {
         onToggleBookmark: _toggleDiscoverBookmark,
         isBookmarked: _isBookmarked,
         bookmarkListenable: _discoverBookmarksNotifier,
+        onOpenSettings: _openSettings,
       ),
       desktopTitle: 'Search',
       desktopIcon: BovaIcons.searchOutline,
@@ -583,6 +633,7 @@ class _MainNavigationState extends State<MainNavigation> {
     return showDialog<DiscoverLibraryMatch>(
       context: context,
       builder: (dialogContext) {
+        final scheme = Theme.of(dialogContext).colorScheme;
         return AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
@@ -597,8 +648,8 @@ class _MainNavigationState extends State<MainNavigation> {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     item.title,
-                    style: const TextStyle(
-                      color: DesignSystem.neutral500,
+                    style: TextStyle(
+                      color: scheme.onSurface.withValues(alpha: 0.6),
                       fontSize: DesignSystem.textSm,
                     ),
                   ),
@@ -617,10 +668,12 @@ class _MainNavigationState extends State<MainNavigation> {
                           vertical: 14,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: scheme.surfaceContainerHighest,
                           borderRadius:
                               BorderRadius.circular(DesignSystem.radiusLg),
-                          border: Border.all(color: DesignSystem.neutral200),
+                          border: Border.all(
+                            color: scheme.outline.withValues(alpha: 0.16),
+                          ),
                         ),
                         child: Row(
                           children: [
@@ -628,12 +681,12 @@ class _MainNavigationState extends State<MainNavigation> {
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF3F4F6),
+                                color: scheme.primary.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 BovaIcons.cloudOutline,
-                                color: DesignSystem.neutral700,
+                                color: scheme.primary,
                                 size: 18,
                               ),
                             ),
@@ -645,10 +698,10 @@ class _MainNavigationState extends State<MainNavigation> {
                                 children: [
                                   Text(
                                     match.source.name,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: DesignSystem.textBase,
                                       fontWeight: DesignSystem.weightSemibold,
-                                      color: DesignSystem.neutral900,
+                                      color: scheme.onSurface,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
@@ -656,18 +709,19 @@ class _MainNavigationState extends State<MainNavigation> {
                                     match.itemName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: DesignSystem.textSm,
-                                      color: DesignSystem.neutral500,
+                                      color: scheme.onSurface
+                                          .withValues(alpha: 0.6),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             const SizedBox(width: 12),
-                            const Icon(
+                            Icon(
                               Icons.chevron_right_rounded,
-                              color: DesignSystem.neutral400,
+                              color: scheme.onSurface.withValues(alpha: 0.45),
                             ),
                           ],
                         ),
@@ -704,28 +758,37 @@ class _MainNavigationState extends State<MainNavigation> {
   void _selectSection(_AppSection section) {
     setState(() {
       _currentSection = section;
+      _visitedSections.add(section);
       _showSettings = false;
       _desktopOverlayTitle = null;
       _desktopOverlayIcon = null;
     });
   }
 
-  Widget _buildAddButton() {
+  Widget _buildAddButton(
+      {double size = 44, double iconSize = 21, double radius = 16}) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final btnBg = isDark ? scheme.surfaceContainerHighest : Colors.white;
+    final btnBorder = isDark
+        ? scheme.outline.withValues(alpha: 0.18)
+        : const Color(0xFFF0F1F4);
+
     return PopupMenuButton<String>(
-      icon: const Icon(
+      icon: Icon(
         BovaIcons.addOutline,
-        color: Color(0xFFE11D48),
-        size: 21,
+        color: scheme.primary,
+        size: iconSize,
       ),
       style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.all(Colors.white),
+        backgroundColor: WidgetStateProperty.all(btnBg),
         shape: WidgetStateProperty.all(
           RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFF0F1F4)),
+            borderRadius: BorderRadius.circular(radius),
+            side: BorderSide(color: btnBorder),
           ),
         ),
-        fixedSize: WidgetStateProperty.all(const Size(44, 44)),
+        fixedSize: WidgetStateProperty.all(Size(size, size)),
         padding: WidgetStateProperty.all(EdgeInsets.zero),
       ),
       shape: RoundedRectangleBorder(
@@ -880,11 +943,9 @@ class _MainNavigationState extends State<MainNavigation> {
     final l = S.of(context);
     switch (_currentSection) {
       case _AppSection.discover:
-        return l.navHome;
       case _AppSection.movies:
-        return l.navMovies;
       case _AppSection.shows:
-        return l.navShows;
+        return l.navHome;
       case _AppSection.player:
         return l.navPlayer;
       case _AppSection.library:
@@ -898,11 +959,9 @@ class _MainNavigationState extends State<MainNavigation> {
     if (_desktopOverlayIcon != null) return _desktopOverlayIcon!;
     switch (_currentSection) {
       case _AppSection.discover:
-        return BovaIcons.homeFilled;
       case _AppSection.movies:
-        return BovaIcons.movieFilled;
       case _AppSection.shows:
-        return BovaIcons.tvFilled;
+        return BovaIcons.homeFilled;
       case _AppSection.player:
         return BovaIcons.playerFilled;
       case _AppSection.library:
@@ -943,22 +1002,10 @@ class _MainNavigationState extends State<MainNavigation> {
         label: l.navHome,
         icon: BovaIcons.homeOutline,
         activeIcon: BovaIcons.homeFilled,
-        isSelected: _currentSection == _AppSection.discover,
+        isSelected: _currentSection == _AppSection.discover ||
+            _currentSection == _AppSection.movies ||
+            _currentSection == _AppSection.shows,
         onTap: () => _selectSection(_AppSection.discover),
-      ),
-      DesktopSidebarDestination(
-        label: l.navMovies,
-        icon: BovaIcons.movieOutline,
-        activeIcon: BovaIcons.movieFilled,
-        isSelected: _currentSection == _AppSection.movies,
-        onTap: () => _selectSection(_AppSection.movies),
-      ),
-      DesktopSidebarDestination(
-        label: l.navShows,
-        icon: BovaIcons.tvOutline,
-        activeIcon: BovaIcons.tvFilled,
-        isSelected: _currentSection == _AppSection.shows,
-        onTap: () => _selectSection(_AppSection.shows),
       ),
       DesktopSidebarDestination(
         label: l.navPlayer,
@@ -990,9 +1037,13 @@ class _MainNavigationState extends State<MainNavigation> {
       return [
         _TopActionButton(
           icon: BovaIcons.refreshOutline,
-          onTap: () => _mediaLibraryKey.currentState?.refreshAndSync(),
+          onTap: () {
+            _discoverMatchFutureCache.clear();
+            _mediaLibraryKey.currentState?.refreshAndSync();
+          },
           tooltip: l.actionRefreshSync,
         ),
+        const SizedBox(width: 10),
         _buildAddButton(),
       ];
     }
@@ -1012,6 +1063,8 @@ class _MainNavigationState extends State<MainNavigation> {
     }
 
     return [
+      _buildHomeSourceSelector(),
+      const SizedBox(width: 10),
       _TopActionButton(
         icon: BovaIcons.searchOutline,
         onTap: _openDiscoverSearch,
@@ -1023,13 +1076,22 @@ class _MainNavigationState extends State<MainNavigation> {
         onTap: _openDiscoverBookmarks,
         tooltip: l.actionBookmarks,
       ),
-      const SizedBox(width: 10),
-      _TopActionButton(
-        icon: BovaIcons.bellOutline,
-        onTap: () => _showComingSoon(l.actionNotifications),
-        tooltip: l.actionNotifications,
-      ),
     ];
+  }
+
+  void _syncEmbeddedNavigatorState() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final canPop =
+          _currentEmbeddedNavigatorKey()?.currentState?.canPop() ?? false;
+      setState(() {
+        if (!canPop) {
+          _desktopOverlayTitle = null;
+          _desktopOverlayIcon = null;
+        }
+      });
+    });
   }
 
   Widget _buildEmbeddedNavigator({
@@ -1038,6 +1100,7 @@ class _MainNavigationState extends State<MainNavigation> {
   }) {
     return Navigator(
       key: navigatorKey,
+      observers: [_WorkspaceNavigatorObserver(_syncEmbeddedNavigatorState)],
       onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => child),
     );
   }
@@ -1060,47 +1123,372 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   Widget _buildDesktopContent() {
+    final isDiscover = _currentSection == _AppSection.discover ||
+        _currentSection == _AppSection.movies ||
+        _currentSection == _AppSection.shows;
+    return ListenableBuilder(
+      listenable: ContentSourceStore.instance,
+      builder: (context, _) {
+        final activeSource = ContentSourceStore.instance.activeHomeSource;
+        final showContentSource = isDiscover && activeSource != null;
+        return Column(
+          children: [
+            if (isDiscover) _buildDesktopFeedSwitcher(),
+            Expanded(
+              child: IndexedStack(
+                index: showContentSource ? 6 : _desktopIndex,
+                children: [
+                  _buildEmbeddedNavigator(
+                    navigatorKey: _discoverNavigatorKey,
+                    child: DiscoverPage(
+                      feed: DiscoverFeed.home,
+                      tmdbService: _tmdbService,
+                      onExploreItem: _handleDiscoverExplore,
+                      resolveLibraryMatches: _resolveDiscoverMatches,
+                      onQuickPlayMatch: _handleDiscoverQuickPlay,
+                      onSaveItem: _handleDiscoverSave,
+                      isBookmarked: _isBookmarked,
+                      bookmarkListenable: _discoverBookmarksNotifier,
+                      onOpenSettings: _openSettings,
+                    ),
+                  ),
+                  _visitedSections.contains(_AppSection.movies)
+                      ? _buildEmbeddedNavigator(
+                          navigatorKey: _moviesNavigatorKey,
+                          child: DiscoverPage(
+                            feed: DiscoverFeed.movies,
+                            tmdbService: _tmdbService,
+                            onExploreItem: _handleDiscoverExplore,
+                            resolveLibraryMatches: _resolveDiscoverMatches,
+                            onQuickPlayMatch: _handleDiscoverQuickPlay,
+                            onSaveItem: _handleDiscoverSave,
+                            isBookmarked: _isBookmarked,
+                            bookmarkListenable: _discoverBookmarksNotifier,
+                            onOpenSettings: _openSettings,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                  _visitedSections.contains(_AppSection.shows)
+                      ? _buildEmbeddedNavigator(
+                          navigatorKey: _showsNavigatorKey,
+                          child: DiscoverPage(
+                            feed: DiscoverFeed.shows,
+                            tmdbService: _tmdbService,
+                            onExploreItem: _handleDiscoverExplore,
+                            resolveLibraryMatches: _resolveDiscoverMatches,
+                            onQuickPlayMatch: _handleDiscoverQuickPlay,
+                            onSaveItem: _handleDiscoverSave,
+                            isBookmarked: _isBookmarked,
+                            bookmarkListenable: _discoverBookmarksNotifier,
+                            onOpenSettings: _openSettings,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                  PopScope(
+                    canPop: false,
+                    onPopInvokedWithResult: (didPop, _) async {
+                      if (didPop) return;
+                      final shouldExit = await _showExitConfirmDialog();
+                      if (shouldExit && mounted) {
+                        Navigator.of(context).maybePop();
+                      }
+                    },
+                    child: const PlayerScreen(),
+                  ),
+                  _buildEmbeddedNavigator(
+                    navigatorKey: _libraryNavigatorKey,
+                    child: MediaLibraryPage(
+                      key: _mediaLibraryKey,
+                      embedded: true,
+                      onSourcesChanged: _discoverMatchFutureCache.clear,
+                    ),
+                  ),
+                  _buildEmbeddedNavigator(
+                    navigatorKey: _accountNavigatorKey,
+                    child: const AccountPage(embedded: true),
+                  ),
+                  activeSource != null
+                      ? ContentSourceHomeView(
+                          source: activeSource,
+                          onOpenSourceSettings: () => _openSettingsTab(
+                            _settingsTabIndexForSourceType(activeSource.type),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  int get _mobileIndex {
+    switch (_currentSection) {
+      case _AppSection.player:
+        return 1;
+      case _AppSection.library:
+        return 2;
+      case _AppSection.account:
+        return 3;
+      case _AppSection.discover:
+      case _AppSection.movies:
+      case _AppSection.shows:
+        return 0;
+    }
+  }
+
+  Widget _buildDesktopFeedSwitcher() => _buildFeedSwitcher(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+      );
+
+  Widget _buildMobileFeedSwitcher() => _buildFeedSwitcher(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      );
+
+  int _settingsTabIndexForSourceType(ContentSourceType type) {
+    switch (type) {
+      case ContentSourceType.json:
+        return 1;
+      case ContentSourceType.js:
+        return 2;
+      case ContentSourceType.vod:
+        return 3;
+      case ContentSourceType.m3u:
+        return 4;
+    }
+  }
+
+  Widget _buildHomeSourceSelector({bool compact = false}) {
+    final store = ContentSourceStore.instance;
+    final active = store.activeHomeSource;
+    final sources = store.enabledHomeSources;
+    final scheme = Theme.of(context).colorScheme;
+
+    return PopupMenuButton<String>(
+      tooltip: '切换首页数据源',
+      onSelected: (value) async {
+        if (value == '__manage__') {
+          _openSettingsTab(
+            active != null ? _settingsTabIndexForSourceType(active.type) : 2,
+          );
+          return;
+        }
+        await store.setActiveHomeSourceId(value == '__tmdb__' ? null : value);
+      },
+      itemBuilder: (menuContext) => [
+        PopupMenuItem<String>(
+          value: '__tmdb__',
+          child: Row(
+            children: [
+              Icon(
+                Icons.movie_filter_outlined,
+                size: 18,
+                color: active == null ? scheme.primary : scheme.onSurface,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('TMDB 影视墙')),
+              if (active == null)
+                Icon(Icons.check_rounded, size: 18, color: scheme.primary),
+            ],
+          ),
+        ),
+        if (sources.isNotEmpty) const PopupMenuDivider(),
+        ...sources.map(
+          (src) => PopupMenuItem<String>(
+            value: src.id,
+            child: Row(
+              children: [
+                Icon(
+                  src.type.icon,
+                  size: 18,
+                  color:
+                      active?.id == src.id ? scheme.primary : scheme.onSurface,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    src.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    src.formatBadge,
+                    style: const TextStyle(fontSize: 10),
+                  ),
+                ),
+                if (active?.id == src.id) ...[
+                  const SizedBox(width: 6),
+                  Icon(Icons.check_rounded, size: 18, color: scheme.primary),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem<String>(
+          value: '__manage__',
+          child: Row(
+            children: [
+              Icon(Icons.tune_rounded, size: 18, color: scheme.primary),
+              const SizedBox(width: 10),
+              const Text('管理与导入内容源...'),
+            ],
+          ),
+        ),
+      ],
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 10 : 12,
+          vertical: compact ? 6 : 7,
+        ),
+        decoration: BoxDecoration(
+          color: scheme.primary.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+          border: Border.all(
+            color: scheme.primary.withValues(alpha: 0.28),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              active?.type.icon ?? Icons.movie_filter_outlined,
+              size: compact ? 15 : 16,
+              color: scheme.primary,
+            ),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: compact ? 92 : 140),
+              child: Text(
+                active?.name ??
+                    (sources.isEmpty ? 'TMDB' : 'TMDB (${sources.length}源)'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? DesignSystem.textXs : DesignSystem.textSm,
+                  fontWeight: DesignSystem.weightSemibold,
+                  color: scheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 18,
+              color: scheme.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFeedSwitcher({required EdgeInsets padding}) {
+    final l = S.of(context);
+    final activeSource = ContentSourceStore.instance.activeHomeSource;
+    final selected = {_discoverFeed};
+    final segments = <ButtonSegment<DiscoverFeed>>[
+      ButtonSegment(value: DiscoverFeed.home, label: Text(l.navHome)),
+      ButtonSegment(value: DiscoverFeed.movies, label: Text(l.navMovies)),
+      ButtonSegment(value: DiscoverFeed.shows, label: Text(l.navShows)),
+    ];
+
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          _buildHomeSourceSelector(),
+          if (activeSource == null) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<DiscoverFeed>(
+                  segments: segments,
+                  selected: selected,
+                  showSelectedIcon: false,
+                  style: ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    textStyle: WidgetStatePropertyAll(
+                      TextStyle(
+                        fontSize: DesignSystem.textSm,
+                        fontWeight: DesignSystem.weightMedium,
+                      ),
+                    ),
+                    padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    ),
+                  ),
+                  onSelectionChanged: (selection) {
+                    if (selection.isEmpty) return;
+                    final section = switch (selection.first) {
+                      DiscoverFeed.home => _AppSection.discover,
+                      DiscoverFeed.movies => _AppSection.movies,
+                      DiscoverFeed.shows => _AppSection.shows,
+                    };
+                    _selectSection(section);
+                  },
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileTabBody() {
     return IndexedStack(
-      index: _desktopIndex,
+      index: _mobileIndex,
       children: [
-        _buildEmbeddedNavigator(
-          navigatorKey: _discoverNavigatorKey,
-          child: DiscoverPage(
-            feed: DiscoverFeed.home,
-            tmdbService: _tmdbService,
-            onExploreItem: _handleDiscoverExplore,
-            resolveLibraryMatches: _resolveDiscoverMatches,
-            onQuickPlayMatch: _handleDiscoverQuickPlay,
-            onSaveItem: _handleDiscoverSave,
-            isBookmarked: _isBookmarked,
-            bookmarkListenable: _discoverBookmarksNotifier,
-          ),
-        ),
-        _buildEmbeddedNavigator(
-          navigatorKey: _moviesNavigatorKey,
-          child: DiscoverPage(
-            feed: DiscoverFeed.movies,
-            tmdbService: _tmdbService,
-            onExploreItem: _handleDiscoverExplore,
-            resolveLibraryMatches: _resolveDiscoverMatches,
-            onQuickPlayMatch: _handleDiscoverQuickPlay,
-            onSaveItem: _handleDiscoverSave,
-            isBookmarked: _isBookmarked,
-            bookmarkListenable: _discoverBookmarksNotifier,
-          ),
-        ),
-        _buildEmbeddedNavigator(
-          navigatorKey: _showsNavigatorKey,
-          child: DiscoverPage(
-            feed: DiscoverFeed.shows,
-            tmdbService: _tmdbService,
-            onExploreItem: _handleDiscoverExplore,
-            resolveLibraryMatches: _resolveDiscoverMatches,
-            onQuickPlayMatch: _handleDiscoverQuickPlay,
-            onSaveItem: _handleDiscoverSave,
-            isBookmarked: _isBookmarked,
-            bookmarkListenable: _discoverBookmarksNotifier,
-          ),
+        ListenableBuilder(
+          listenable: ContentSourceStore.instance,
+          builder: (context, _) {
+            final activeSource = ContentSourceStore.instance.activeHomeSource;
+            return Column(
+              children: [
+                _buildMobileFeedSwitcher(),
+                Expanded(
+                  child: IndexedStack(
+                    index: activeSource != null ? 1 : 0,
+                    children: [
+                      DiscoverPage(
+                        feed: _discoverFeed,
+                        tmdbService: _tmdbService,
+                        onExploreItem: _handleDiscoverExplore,
+                        resolveLibraryMatches: _resolveDiscoverMatches,
+                        onQuickPlayMatch: _handleDiscoverQuickPlay,
+                        onSaveItem: _handleDiscoverSave,
+                        isBookmarked: _isBookmarked,
+                        bookmarkListenable: _discoverBookmarksNotifier,
+                        onOpenSettings: _openSettings,
+                      ),
+                      activeSource != null
+                          ? ContentSourceHomeView(
+                              source: activeSource,
+                              onOpenSourceSettings: () => _openSettingsTab(
+                                _settingsTabIndexForSourceType(
+                                    activeSource.type),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         PopScope(
           canPop: false,
@@ -1113,54 +1501,10 @@ class _MainNavigationState extends State<MainNavigation> {
           },
           child: const PlayerScreen(),
         ),
-        _buildEmbeddedNavigator(
-          navigatorKey: _libraryNavigatorKey,
-          child: MediaLibraryPage(
-            key: _mediaLibraryKey,
-            embedded: true,
-          ),
-        ),
-        _buildEmbeddedNavigator(
-          navigatorKey: _accountNavigatorKey,
-          child: const AccountPage(embedded: true),
-        ),
+        MediaLibraryPage(key: _mediaLibraryKey),
+        const AccountPage(embedded: true),
       ],
     );
-  }
-
-  Widget _buildMobileCurrentPage() {
-    switch (_currentSection) {
-      case _AppSection.discover:
-      case _AppSection.movies:
-      case _AppSection.shows:
-        return DiscoverPage(
-          key: ValueKey(_discoverFeed),
-          feed: _discoverFeed,
-          tmdbService: _tmdbService,
-          onExploreItem: _handleDiscoverExplore,
-          resolveLibraryMatches: _resolveDiscoverMatches,
-          onQuickPlayMatch: _handleDiscoverQuickPlay,
-          onSaveItem: _handleDiscoverSave,
-          isBookmarked: _isBookmarked,
-          bookmarkListenable: _discoverBookmarksNotifier,
-        );
-      case _AppSection.player:
-        return PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) async {
-            if (didPop) return;
-            final shouldExit = await _showExitConfirmDialog();
-            if (shouldExit && mounted) {
-              Navigator.of(context).maybePop();
-            }
-          },
-          child: const PlayerScreen(),
-        );
-      case _AppSection.library:
-        return MediaLibraryPage(key: _mediaLibraryKey);
-      case _AppSection.account:
-        return const AccountPage(embedded: true);
-    }
   }
 
   Widget _buildMobileTitleWidget(auth_entities.User? user) {
@@ -1199,7 +1543,6 @@ class _MainNavigationState extends State<MainNavigation> {
                 color: theme.colorScheme.onSurface,
                 fontSize: DesignSystem.textBase,
                 fontWeight: DesignSystem.weightSemibold,
-                letterSpacing: -0.3,
                 height: 1.0,
               ),
             ),
@@ -1228,18 +1571,23 @@ class _MainNavigationState extends State<MainNavigation> {
       actions.addAll([
         _TopActionButton(
           icon: BovaIcons.refreshOutline,
-          onTap: () => _mediaLibraryKey.currentState?.refreshAndSync(),
+          onTap: () {
+            _discoverMatchFutureCache.clear();
+            _mediaLibraryKey.currentState?.refreshAndSync();
+          },
           tooltip: l.actionRefreshSync,
           size: 40,
           iconSize: 19,
           radius: 14,
         ),
         const SizedBox(width: 8),
-        _buildAddButton(),
+        _buildAddButton(size: 40, iconSize: 19, radius: 14),
       ]);
     } else if (_currentSection != _AppSection.player &&
         _currentSection != _AppSection.account) {
       actions.addAll([
+        _buildHomeSourceSelector(compact: true),
+        const SizedBox(width: 8),
         _TopActionButton(
           icon: BovaIcons.searchOutline,
           onTap: _openDiscoverSearch,
@@ -1263,134 +1611,17 @@ class _MainNavigationState extends State<MainNavigation> {
     if (actions.isNotEmpty) {
       actions.add(const SizedBox(width: 8));
     }
-    actions.add(_buildMobileOverflowMenu());
+    actions.add(
+      _TopActionButton(
+        icon: Icons.settings_outlined,
+        onTap: _openSettings,
+        tooltip: l.settingsTitle,
+        size: 40,
+        iconSize: 19,
+        radius: 14,
+      ),
+    );
     return actions;
-  }
-
-  Widget _buildMobileOverflowMenu() {
-    final l = S.of(context);
-
-    return PopupMenuButton<String>(
-      tooltip: 'More',
-      icon: const Icon(
-        Icons.more_horiz_rounded,
-        color: Color(0xFFE11D48),
-        size: 20,
-      ),
-      style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.all(Colors.white),
-        shape: WidgetStateProperty.all(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFFF0F1F4)),
-          ),
-        ),
-        fixedSize: WidgetStateProperty.all(const Size(40, 40)),
-        padding: WidgetStateProperty.all(EdgeInsets.zero),
-      ),
-      onSelected: (value) async {
-        switch (value) {
-          case 'account':
-            await Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AccountPage()),
-            );
-            break;
-          case 'settings':
-            await Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsPage()),
-            );
-            break;
-        }
-      },
-      itemBuilder: (context) => [
-        PopupMenuItem<String>(
-          value: 'account',
-          child: Row(
-            children: [
-              const Icon(Icons.person_outline_rounded, size: 18),
-              const SizedBox(width: 10),
-              Text(l.navAccount),
-            ],
-          ),
-        ),
-        PopupMenuItem<String>(
-          value: 'settings',
-          child: Row(
-            children: [
-              const Icon(Icons.settings_outlined, size: 18),
-              const SizedBox(width: 10),
-              Text(l.settingsTitle),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _showMobileQuickMenu() async {
-    final l = S.of(context);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return Container(
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1A1A1F) : Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF111827).withValues(alpha: 0.14),
-                blurRadius: 24,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 42,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                _MobileQuickAction(
-                  icon: Icons.person_outline_rounded,
-                  label: l.navAccount,
-                  onTap: () async {
-                    Navigator.of(sheetContext).pop();
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const AccountPage()),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                _MobileQuickAction(
-                  icon: Icons.settings_outlined,
-                  label: l.settingsTitle,
-                  onTap: () async {
-                    Navigator.of(sheetContext).pop();
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const SettingsPage()),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
   }
 
   @override
@@ -1399,124 +1630,74 @@ class _MainNavigationState extends State<MainNavigation> {
     final user = authProvider.user;
     final isDesktop = DesignSystem.isDesktop(context);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final themeMode = context.watch<ThemeProvider>().themeMode;
-    final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
-    final isSweetie = themeMode == AppThemeMode.sweetiePro;
-    final isSpecial = isCyberpunk || isSweetie;
-    final specialNeon =
-        isSweetie ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
-    final specialBg = isSweetie ? AppTheme.sweetieBg : AppTheme.cyberBg;
-    final specialCard = isSweetie ? AppTheme.sweetieCard : AppTheme.cyberCard;
-
     if (!isDesktop) {
       return _buildMobileScaffold();
     }
 
-    // 桌面主背景色
-    final desktopBg = isSpecial
-        ? (isSweetie ? const Color(0xFFFAE8F0) : const Color(0xFF08080F))
-        : isDark
-            ? const Color(0xFF0C0C0E)
-            : const Color(0xFFF1F3F6);
-    // 工作区面板色
-    final panelColor = isSpecial
-        ? specialCard
-        : isDark
-            ? const Color(0xFF1A1A1F)
-            : Colors.white;
-    // 工作区内容底色
-    final contentBg = isSpecial
-        ? specialBg
-        : isDark
-            ? const Color(0xFF111114)
-            : const Color(0xFFF9FAFB);
-
     return Scaffold(
-      backgroundColor: desktopBg,
-      body: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (event) {
-          debugPrint(
-            '[MainNavigation] pointer down x=${event.position.dx} y=${event.position.dy}',
-          );
-        },
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                DesktopSidebar(
-                  isExpanded: _isSidebarExpanded,
-                  profileName: _profileName(user),
-                  profileSubtitle: _profileSubtitle(),
-                  avatar: _buildAvatar(user, size: 52),
-                  destinations: _buildDestinations(),
-                  onToggle: () {
-                    setState(() => _isSidebarExpanded = !_isSidebarExpanded);
-                  },
-                  onLogoutTap: _logout,
-                  onSettingsTap: () {
-                    setState(() => _showSettings = true);
-                  },
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: panelColor,
-                      borderRadius: BorderRadius.circular(34),
-                      border: isSpecial
-                          ? Border.all(
-                              color: specialNeon.withValues(alpha: 0.1),
-                            )
-                          : null,
-                      boxShadow: [
-                        BoxShadow(
-                          color: isSpecial
-                              ? specialNeon.withValues(alpha: 0.04)
-                              : const Color(0xFF111827)
-                                  .withValues(alpha: isDark ? 0.2 : 0.06),
-                          blurRadius: 28,
-                          offset: const Offset(0, 18),
+      backgroundColor: theme.colorScheme.surface,
+      body: SafeArea(
+        // Leave room for native macOS traffic lights, not a floating panel.
+        minimum: EdgeInsets.only(top: Platform.isMacOS ? 24 : 0),
+        child: Row(
+          children: [
+            DesktopSidebar(
+              isExpanded: _isSidebarExpanded,
+              isSettingsSelected: _showSettings,
+              profileName: _profileName(user),
+              profileSubtitle: _profileSubtitle(),
+              avatar: _buildAvatar(user, size: 24),
+              destinations: _buildDestinations(),
+              onToggle: () {
+                setState(() => _isSidebarExpanded = !_isSidebarExpanded);
+              },
+              onAccountTap: () => _selectSection(_AppSection.account),
+              onLogoutTap: _confirmAndLogout,
+              onSettingsTap: _openSettings,
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  // Library routes own the same toolbar, with their current
+                  // path/actions. Never stack a generic section bar above it.
+                  if (_showSettings || _currentSection != _AppSection.library)
+                    ListenableBuilder(
+                      listenable: ContentSourceStore.instance,
+                      builder: (context, _) => ShellTopBar(
+                        title: _showSettings
+                            ? S.of(context).settingsTitle
+                            : _sectionTitle(),
+                        sectionIcon: _showSettings
+                            ? Icons.settings_outlined
+                            : _sectionIcon(),
+                        onBack: _showSettings
+                            ? () => setState(() => _showSettings = false)
+                            : _shouldShowTopBarBackButton()
+                                ? _handleTopBarBack
+                                : null,
+                        actions: _showSettings ? const [] : _buildTopActions(),
+                      ),
+                    ),
+                  Expanded(
+                    // Settings are an overlay workspace, not a replacement
+                    // for the nested navigators. Keep the current library
+                    // folder and playback/discover state alive underneath.
+                    child: IndexedStack(
+                      index: _showSettings ? 1 : 0,
+                      children: [
+                        _buildDesktopContent(),
+                        SettingsPage(
+                          key: ValueKey('settings_$_settingsOpenNonce'),
+                          embedded: true,
+                          initialTabIndex: _settingsInitialTab,
                         ),
                       ],
                     ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(34),
-                      child: Column(
-                        children: [
-                          ShellTopBar(
-                            title: _showSettings
-                                ? S.of(context).settingsTitle
-                                : _sectionTitle(),
-                            sectionIcon: _showSettings
-                                ? Icons.settings_outlined
-                                : _sectionIcon(),
-                            onBack: _showSettings
-                                ? () => setState(() => _showSettings = false)
-                                : _shouldShowTopBarBackButton()
-                                    ? _handleTopBarBack
-                                    : null,
-                            actions:
-                                _showSettings ? const [] : _buildTopActions(),
-                          ),
-                          Expanded(
-                            child: ColoredBox(
-                              color: contentBg,
-                              child: _showSettings
-                                  ? const SettingsPage(embedded: true)
-                                  : _buildDesktopContent(),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1538,12 +1719,7 @@ class _MainNavigationState extends State<MainNavigation> {
     final specialCardMobile =
         isSweetieMobile ? AppTheme.sweetieCard : AppTheme.cyberCard;
     final mobileTopActions = _buildMobileTopActions();
-    final currentPage = AnimatedSwitcher(
-      duration: DesignSystem.durationNormal,
-      switchInCurve: DesignSystem.easeOutQuart,
-      switchOutCurve: DesignSystem.easeOutQuart,
-      child: _buildMobileCurrentPage(),
-    );
+    final currentPage = _buildMobileTabBody();
 
     final mobileBg = isSpecialMobile
         ? specialBgMobile
@@ -1612,25 +1788,16 @@ class _MainNavigationState extends State<MainNavigation> {
         child: currentPage,
       ),
       bottomNavigationBar: BovaBottomNav(
-        currentIndex: switch (_currentSection) {
-          _AppSection.player => 1,
-          _AppSection.library => 2,
-          _ => 0,
-        },
+        currentIndex: _mobileIndex,
         onTap: (index) {
           setState(() {
-            if (index == 3) {
-              return;
-            }
             _currentSection = switch (index) {
               1 => _AppSection.player,
               2 => _AppSection.library,
+              3 => _AppSection.account,
               _ => _AppSection.discover,
             };
           });
-          if (index == 3) {
-            _showMobileQuickMenu();
-          }
         },
         items: [
           BovaBottomNavItem(
@@ -1648,10 +1815,10 @@ class _MainNavigationState extends State<MainNavigation> {
             activeIcon: BovaIcons.libraryFilled,
             label: S.of(context).mobileNavLibrary,
           ),
-          const BovaBottomNavItem(
-            icon: Icons.add_circle_outline_rounded,
-            activeIcon: Icons.add_circle_rounded,
-            label: '+',
+          BovaBottomNavItem(
+            icon: BovaIcons.personOutline,
+            activeIcon: BovaIcons.personFilled,
+            label: S.of(context).navAccount,
           ),
         ],
       ),
@@ -1659,54 +1826,26 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 }
 
-class _MobileQuickAction extends StatelessWidget {
-  const _MobileQuickAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
+class _WorkspaceNavigatorObserver extends NavigatorObserver {
+  _WorkspaceNavigatorObserver(this.onChanged);
 
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
+  final VoidCallback onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, color: theme.colorScheme.primary, size: 22),
-              const SizedBox(width: 12),
-              Text(
-                label,
-                style: TextStyle(
-                  color: theme.colorScheme.onSurface,
-                  fontSize: DesignSystem.textBase,
-                  fontWeight: DesignSystem.weightSemibold,
-                ),
-              ),
-              const Spacer(),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      onChanged();
 }
 
 class _TopActionButton extends StatelessWidget {
@@ -1714,9 +1853,9 @@ class _TopActionButton extends StatelessWidget {
     required this.icon,
     required this.onTap,
     required this.tooltip,
-    this.size = 44,
-    this.iconSize = 21,
-    this.radius = 16,
+    this.size = 32,
+    this.iconSize = 18,
+    this.radius = 6,
   });
 
   final IconData icon;
@@ -1728,13 +1867,25 @@ class _TopActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final btnBg = isDark ? scheme.surfaceContainerHighest : Colors.white;
+    final btnBorder = isDark
+        ? scheme.outline.withValues(alpha: 0.18)
+        : const Color(0xFFF0F1F4);
+
+    if (size == 32) {
+      return WorkspaceIconButton(
+          icon: icon, tooltip: tooltip, onPressed: onTap);
+    }
+
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.white,
+        color: btnBg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
-          side: const BorderSide(color: Color(0xFFF0F1F4)),
+          side: BorderSide(color: btnBorder),
         ),
         child: InkWell(
           onTap: onTap,
@@ -1742,7 +1893,7 @@ class _TopActionButton extends StatelessWidget {
           child: SizedBox(
             width: size,
             height: size,
-            child: Icon(icon, size: iconSize, color: const Color(0xFFE11D48)),
+            child: Icon(icon, size: iconSize, color: scheme.primary),
           ),
         ),
       ),

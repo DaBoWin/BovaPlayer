@@ -86,7 +86,7 @@ class FTPClient implements NetworkClient {
         result.add(NetworkFile(
           name: file.name,
           path: filePath,
-          isDirectory: file.type == FTPEntryType.DIR,
+          isDirectory: file.type == FTPEntryType.dir,
           size: file.size,
           modifiedTime: file.modifyTime,
           protocol: NetworkProtocol.ftp,

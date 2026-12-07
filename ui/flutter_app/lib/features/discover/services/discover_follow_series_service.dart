@@ -210,8 +210,11 @@ class DiscoverFollowSeriesService {
       return false;
     }
 
+    final rawBase = source.url.trim().replaceFirst(RegExp(r'/+$'), '');
+    final embyBase =
+        rawBase.toLowerCase().endsWith('/emby') ? rawBase : '$rawBase/emby';
     final uri = Uri.parse(
-      '${source.url}/emby/Shows/${match.itemId}/Episodes',
+      '$embyBase/Shows/${match.itemId}/Episodes',
     ).replace(
       queryParameters: {
         'UserId': source.userId,

@@ -12,7 +12,9 @@ path = "src/lib.rs"
 
 [dependencies]
 bova-core = { path = "../bova-core" }
-bova-playback = { path = "../bova-playback", optional = true }
+bova-library = { path = "../bova-library" }
+serde = { workspace = true }
+bova-playback = { path = "../bova-playback", default-features = false }
 serde_json = { workspace = true }
 libc = "0.2"
 lazy_static = "1.4"
