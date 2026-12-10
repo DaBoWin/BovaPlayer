@@ -119,6 +119,14 @@ class AuthProvider with ChangeNotifier {
     try {
       _setState(AuthState.loading);
 
+      final blocked = await BackendPreflight.check();
+      if (blocked != null) {
+        debugPrint('[Auth] ⚠️ 注册前后端不可用: $blocked');
+        _errorMessage = blocked;
+        _setState(AuthState.unauthenticated);
+        return false;
+      }
+
       _user = await _authService.register(
         email: email,
         password: password,
@@ -130,7 +138,7 @@ class AuthProvider with ChangeNotifier {
 
       return true;
     } catch (e) {
-      _setError(e.toString());
+      _setError(_readableError(e));
       return false;
     }
   }

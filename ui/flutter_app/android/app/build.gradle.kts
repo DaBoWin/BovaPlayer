@@ -70,6 +70,11 @@ android {
         }
     }
     
+    androidResources {
+        // 默认 ignoreAssetsPattern 包含 `.*`，会把 flutter_assets/.env 静默过滤掉，导致 Android 端无法读取 SUPABASE_URL / ANON_KEY
+        ignoreAssetsPattern = "!*.scc:!.svn:!.git:!.ds_store:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     // 排除重复的依赖
     packaging {
         resources {

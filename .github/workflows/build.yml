@@ -127,7 +127,7 @@ jobs:
           if (!(Test-Path $findMdkPath)) {
             throw 'MDK SDK is incomplete after extraction'
           }
-          flutter build windows --release --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
+          flutter build windows --release --target lib/main.dart --dart-define-from-file=.env --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 整理发布产物
@@ -202,7 +202,7 @@ jobs:
             test/playback_metrics_accuracy_test.dart test/rust_library_bridge_test.dart \
             test/rust_playback_bridge_test.dart test/media_library_index_wiring_test.dart \
             test/quark_proxy_playback_e2e_test.dart
-          flutter build macos --release --no-pub --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
+          flutter build macos --release --no-pub --target lib/main.dart --dart-define-from-file=.env --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
           codesign --force --deep --sign - build/macos/Build/Products/Release/BovaPlayer.app
           codesign --verify --deep --strict build/macos/Build/Products/Release/BovaPlayer.app
 
@@ -332,7 +332,8 @@ jobs:
           # 使用 GitHub Release 镜像替代 SourceForge nightly，避免 CI 下载抖动
           export FVP_DEPS_URL="https://github.com/wang-bin/mdk-sdk/releases/download/v0.36.0"
           # 构建包含所有架构的通用 APK（不可加 --no-pub，否则 Flutter 不会按 release 模式重写 GeneratedPluginRegistrant，导致残留 dev_dependency 的 IntegrationTestPlugin）
-          flutter build apk --release --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
+          # 同时通过 --dart-define-from-file=.env 编译期注入 Supabase / TMDB 配置，彻底避免 Android AAPT2 过滤隐藏文件 .env
+          flutter build apk --release --target lib/main.dart --dart-define-from-file=.env --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
           # 校验 APK 同时包含有效的 V1 + V2 + V3 签名，避免部分国产系统报「安装包没有签名文件」
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ]; then
