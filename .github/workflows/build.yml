@@ -306,6 +306,26 @@ jobs:
           # 安装依赖
           flutter pub get
 
+      - name: 配置 Android 正式签名（若已配置 Secrets）
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > ui/flutter_app/android/app/release-keystore.jks
+            cat > ui/flutter_app/android/key.properties << EOF
+          storeFile=release-keystore.jks
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          EOF
+            echo "已启用正式 Release Keystore 签名"
+          else
+            echo "未配置 ANDROID_KEYSTORE_BASE64，将使用 V1+V2+V3 Debug 签名"
+          fi
+
       - name: 构建 APK
         run: |
           cd ui/flutter_app
@@ -313,6 +333,17 @@ jobs:
           export FVP_DEPS_URL="https://github.com/wang-bin/mdk-sdk/releases/download/v0.36.0"
           # 构建包含所有架构的通用 APK（不可加 --no-pub，否则 Flutter 不会按 release 模式重写 GeneratedPluginRegistrant，导致残留 dev_dependency 的 IntegrationTestPlugin）
           flutter build apk --release --target lib/main.dart --build-name "${{ needs.prepare.outputs.version }}" --build-number "${{ github.run_number }}"
+          # 校验 APK 同时包含有效的 V1 + V2 + V3 签名，避免部分国产系统报「安装包没有签名文件」
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          VERIFY_OUT="$("$APKSIGNER" verify --verbose --min-sdk-version 21 build/app/outputs/flutter-apk/app-release.apk)"
+          echo "$VERIFY_OUT" | head -n 10
+          echo "$VERIFY_OUT" | grep -q "Verified using v1 scheme (JAR signing): true"
+          echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
+          echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           cd android
           ./gradlew :app:testDebugUnitTest
           cd ..
