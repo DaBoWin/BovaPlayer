@@ -77,6 +77,32 @@ jobs:
           cargo build --locked --release -p bova-ffi --no-default-features
           Copy-Item "target\release\bova_ffi.dll" -Destination "..\ui\flutter_app\windows\bova_ffi.dll" -Force
 
+      - name: Ensure unzip on Windows runner
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/bin"
+            cat > "$RUNNER_TEMP/bin/unzip" << 'EOF'
+          #!/usr/bin/env bash
+          set -e
+          dest="."
+          archive=""
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dest="$2"; shift 2 ;;
+              -*) shift ;;
+              *) archive="$1"; shift ;;
+            esac
+          done
+          archive_win="$(cygpath -w "$archive" 2>/dev/null || printf '%s' "$archive")"
+          dest_win="$(cygpath -w "$dest" 2>/dev/null || printf '%s' "$dest")"
+          SEVENZIP="$(command -v 7z || echo '/c/Program Files/7-Zip/7z.exe')"
+          exec "$SEVENZIP" x -y -bd "$archive_win" "-o$dest_win"
+          EOF
+            chmod +x "$RUNNER_TEMP/bin/unzip"
+            cygpath -w "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -314,14 +340,19 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > ui/flutter_app/android/app/release-keystore.jks
+            CLEAN_B64="$(printf '%s' "$ANDROID_KEYSTORE_BASE64" | sed 's/^[[:space:]]*ANDROID_KEYSTORE_BASE64=//' | tr -d '[:space:]')"
+            CLEAN_STORE_PW="$(printf '%s' "$ANDROID_KEYSTORE_PASSWORD" | sed 's/^[[:space:]]*ANDROID_KEYSTORE_PASSWORD=//' | tr -d '\r\n')"
+            CLEAN_ALIAS="$(printf '%s' "$ANDROID_KEY_ALIAS" | sed 's/^[[:space:]]*ANDROID_KEY_ALIAS=//' | tr -d '\r\n')"
+            CLEAN_KEY_PW="$(printf '%s' "$ANDROID_KEY_PASSWORD" | sed 's/^[[:space:]]*ANDROID_KEY_PASSWORD=//' | tr -d '\r\n')"
+            printf '%s' "$CLEAN_B64" | base64 --decode > ui/flutter_app/android/app/release-keystore.jks
+            keytool -list -keystore ui/flutter_app/android/app/release-keystore.jks -storepass "$CLEAN_STORE_PW" -alias "$CLEAN_ALIAS" > /dev/null
             cat > ui/flutter_app/android/key.properties << EOF
           storeFile=release-keystore.jks
-          storePassword=${ANDROID_KEYSTORE_PASSWORD}
-          keyAlias=${ANDROID_KEY_ALIAS}
-          keyPassword=${ANDROID_KEY_PASSWORD}
+          storePassword=${CLEAN_STORE_PW}
+          keyAlias=${CLEAN_ALIAS}
+          keyPassword=${CLEAN_KEY_PW}
           EOF
-            echo "已启用正式 Release Keystore 签名"
+            echo "已启用正式 Release Keystore 签名（已通过 keytool 校验）"
           else
             echo "未配置 ANDROID_KEYSTORE_BASE64，将使用 V1+V2+V3 Debug 签名"
           fi
