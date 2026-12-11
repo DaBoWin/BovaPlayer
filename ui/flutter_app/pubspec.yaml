@@ -1,7 +1,7 @@
 name: bova_player_flutter
 description: BovaPlayer Flutter UI
 publish_to: 'none'
-version: 0.7.5+1
+version: 0.7.6+1
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

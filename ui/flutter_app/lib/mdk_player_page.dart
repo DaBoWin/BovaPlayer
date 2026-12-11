@@ -1400,7 +1400,7 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
     }
 
     try {
-      if (!kIsWeb && (Platform.isMacOS || Platform.isWindows)) {
+      if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isAndroid)) {
         final bytesPerSecond =
             await _networkSpeedChannel.invokeMethod<double>('getNetworkSpeed');
         if (bytesPerSecond != null && bytesPerSecond.isFinite && bytesPerSecond >= 0 && mounted) {

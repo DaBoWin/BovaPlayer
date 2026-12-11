@@ -37,11 +37,126 @@ internal fun formatByteRate(bytesPerSecond: Double): String {
     }
 }
 
-internal fun sampleMpvInputSpeed(readProperty: (String) -> Double?): String {
-    val bytesPerSecond = sequenceOf("demuxer-cache-state/raw-input-rate", "cache-speed")
+internal fun isNetworkMediaUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val lower = url.trim().lowercase(Locale.ROOT)
+    return lower.startsWith("http://") ||
+        lower.startsWith("https://") ||
+        lower.startsWith("rtsp://") ||
+        lower.startsWith("rtmp://") ||
+        lower.startsWith("smb://") ||
+        lower.startsWith("ftp://")
+}
+
+internal fun readMpvInputSpeedBytesPerSec(readProperty: (String) -> Double?): Double? {
+    return sequenceOf("demuxer-cache-state/raw-input-rate", "cache-speed")
         .mapNotNull { property -> runCatching { readProperty(property) }.getOrNull() }
-        .firstOrNull { it.isFinite() && it >= 0.0 } ?: return "--"
+        .firstOrNull { it.isFinite() && it >= 0.0 }
+}
+
+internal fun sampleMpvInputSpeed(readProperty: (String) -> Double?): String {
+    val bytesPerSecond = readMpvInputSpeedBytesPerSec(readProperty) ?: return "--"
     return formatByteRate(bytesPerSecond)
+}
+
+/**
+ * 基于滑动时间窗的真实网速采样器。
+ *
+ * Android 上 `TrafficStats.getUidRxBytes` 受内核 eBPF 刷新节奏影响，且多线程分片预取与
+ * MPV `raw-input-rate` 均为突发拉流；按 500ms 瞬时差分展示会导致在高速与 0 B/s 间剧烈闪烁。
+ * 本采样器按 >=950ms 节流采样，在 3 秒滑动窗口内按真实字节增量计算平滑速率；
+ * 仅当整个窗口内均无有效流量时自然回落至 0 B/s，绝不伪造网速。
+ */
+internal class RollingNetworkSpeedTracker(
+    private val minSampleIntervalMs: Long = 950L,
+    private val windowMs: Long = 3000L
+) {
+    private data class ByteSample(val timeMs: Long, val totalBytes: Long)
+    private data class RateSample(val timeMs: Long, val bytesPerSec: Double)
+
+    private val uidSamples = ArrayDeque<ByteSample>()
+    private val mpvSamples = ArrayDeque<RateSample>()
+    private var lastUpdateMs: Long = -1L
+    private var lastRateBytesPerSec: Double? = null
+    private var lastFormattedSpeed: String? = null
+
+    fun reset(nowMs: Long, initialUidRxBytes: Long? = null) {
+        uidSamples.clear()
+        mpvSamples.clear()
+        lastUpdateMs = -1L
+        lastRateBytesPerSec = null
+        lastFormattedSpeed = null
+        if (initialUidRxBytes != null && initialUidRxBytes >= 0L) {
+            uidSamples.addLast(ByteSample(nowMs, initialUidRxBytes))
+        }
+    }
+
+    fun sampleBytesPerSec(
+        nowMs: Long,
+        uidRxBytes: Long?,
+        mpvBytesPerSec: Double?,
+        isMultiThreadProxied: Boolean
+    ): Double? {
+        if (lastUpdateMs >= 0L && nowMs - lastUpdateMs < minSampleIntervalMs) {
+            return lastRateBytesPerSec
+        }
+        lastUpdateMs = nowMs
+
+        var uidRate: Double? = null
+        if (uidRxBytes != null && uidRxBytes >= 0L) {
+            if (uidSamples.isNotEmpty() && uidRxBytes < uidSamples.last().totalBytes) {
+                uidSamples.clear()
+            }
+            uidSamples.addLast(ByteSample(nowMs, uidRxBytes))
+            while (uidSamples.size > 2 && nowMs - uidSamples[1].timeMs >= windowMs) {
+                uidSamples.removeFirst()
+            }
+            if (uidSamples.size >= 2) {
+                val first = uidSamples.first()
+                val spanMs = nowMs - first.timeMs
+                if (spanMs >= 400L) {
+                    val deltaBytes = (uidRxBytes - first.totalBytes).coerceAtLeast(0L)
+                    uidRate = deltaBytes * 1000.0 / spanMs.toDouble()
+                }
+            }
+        }
+
+        var mpvRate: Double? = null
+        if (mpvBytesPerSec != null && mpvBytesPerSec.isFinite() && mpvBytesPerSec >= 0.0) {
+            mpvSamples.addLast(RateSample(nowMs, mpvBytesPerSec))
+            while (mpvSamples.size > 1 && nowMs - mpvSamples.first().timeMs > windowMs) {
+                mpvSamples.removeFirst()
+            }
+            mpvRate = mpvSamples.map { it.bytesPerSec }.average()
+        }
+
+        val resolved = when {
+            isMultiThreadProxied -> uidRate ?: mpvRate
+            uidRate != null && mpvRate != null -> maxOf(uidRate, mpvRate)
+            uidRate != null -> uidRate
+            else -> mpvRate
+        }
+        if (resolved != null) {
+            lastRateBytesPerSec = resolved
+        }
+        return resolved
+    }
+
+    fun sampleFormatted(
+        nowMs: Long,
+        uidRxBytes: Long?,
+        mpvBytesPerSec: Double?,
+        isMultiThreadProxied: Boolean,
+        fileLoaded: Boolean
+    ): String {
+        val rate = sampleBytesPerSec(nowMs, uidRxBytes, mpvBytesPerSec, isMultiThreadProxied)
+        if (rate != null) {
+            val formatted = formatByteRate(rate)
+            lastFormattedSpeed = formatted
+            return formatted
+        }
+        return lastFormattedSpeed ?: if (!fileLoaded) "加载中..." else "--"
+    }
 }
 
 internal fun mpvHttpHeaderFields(headers: Map<String, String>): MPVNode.ArrayNode {

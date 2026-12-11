@@ -127,8 +127,7 @@ class MpvPlayerActivity : Activity(), MPVLib.EventObserver {
     private var currentMediaUrl = ""
     private var lastObservedPositionSec = 0.0
     private var lastObservedDurationSec = 0.0
-    private var lastUidRxBytes = -1L
-    private var lastTrafficCheckMs = 0L
+    private val networkSpeedTracker = RollingNetworkSpeedTracker()
     private var networkSpeed = "加载中..."
     private var fileLoaded = false
     private var batteryReceiver: BroadcastReceiver? = null
@@ -221,8 +220,9 @@ class MpvPlayerActivity : Activity(), MPVLib.EventObserver {
             return
         }
         currentMediaUrl = url
-        lastUidRxBytes = TrafficStats.getUidRxBytes(Process.myUid())
-        lastTrafficCheckMs = SystemClock.elapsedRealtime()
+        val initialRx = TrafficStats.getUidRxBytes(Process.myUid())
+            .takeIf { it != TrafficStats.UNSUPPORTED.toLong() && it >= 0L }
+        networkSpeedTracker.reset(SystemClock.elapsedRealtime(), initialRx)
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "视频"
         pendingStartPositionSec =
             (intent.getLongExtra(EXTRA_START_POSITION_MS, 0L).coerceAtLeast(0L)) / 1000.0
@@ -1879,28 +1879,21 @@ class MpvPlayerActivity : Activity(), MPVLib.EventObserver {
 
     private fun updateNetworkSpeed() {
         val nowMs = SystemClock.elapsedRealtime()
-        val elapsedMs = nowMs - lastTrafficCheckMs
-        val currentRx = TrafficStats.getUidRxBytes(Process.myUid())
-        // 本地多线程分片代理（127.0.0.1/quark 或 /lazy）在后台多连接预取，
-        // 优先采样进程真实外部下行流量，完整反映多线程并发网速（与 macOS/Windows 对齐）。
-        if (isMultiThreadProxyUrl(currentMediaUrl) &&
-            currentRx != TrafficStats.UNSUPPORTED.toLong() &&
-            lastUidRxBytes >= 0L &&
-            elapsedMs >= 400L
-        ) {
-            val deltaBytes = (currentRx - lastUidRxBytes).coerceAtLeast(0L)
-            val bytesPerSec = deltaBytes * 1000.0 / elapsedMs.toDouble()
-            lastUidRxBytes = currentRx
-            lastTrafficCheckMs = nowMs
-            networkSpeed = formatByteRate(bytesPerSec)
-            return
+        val isNetwork = isNetworkMediaUrl(currentMediaUrl)
+        val uidRx = if (isNetwork) {
+            TrafficStats.getUidRxBytes(Process.myUid())
+                .takeIf { it != TrafficStats.UNSUPPORTED.toLong() && it >= 0L }
+        } else {
+            null
         }
-        if (currentRx != TrafficStats.UNSUPPORTED.toLong() && lastUidRxBytes < 0L) {
-            lastUidRxBytes = currentRx
-            lastTrafficCheckMs = nowMs
-        }
-        networkSpeed = sampleMpvInputSpeed { MPVLib.getPropertyDouble(it) }
-        if (!fileLoaded && networkSpeed == "--") networkSpeed = "加载中..."
+        val mpvRate = readMpvInputSpeedBytesPerSec { MPVLib.getPropertyDouble(it) }
+        networkSpeed = networkSpeedTracker.sampleFormatted(
+            nowMs = nowMs,
+            uidRxBytes = uidRx,
+            mpvBytesPerSec = mpvRate,
+            isMultiThreadProxied = isMultiThreadProxyUrl(currentMediaUrl),
+            fileLoaded = fileLoaded
+        )
     }
 
     // ===== Menus =====
@@ -1926,8 +1919,9 @@ class MpvPlayerActivity : Activity(), MPVLib.EventObserver {
         fileLoaded = false
         lastObservedPositionSec = 0.0
         lastObservedDurationSec = 0.0
-        lastUidRxBytes = TrafficStats.getUidRxBytes(Process.myUid())
-        lastTrafficCheckMs = SystemClock.elapsedRealtime()
+        val episodeInitialRx = TrafficStats.getUidRxBytes(Process.myUid())
+            .takeIf { it != TrafficStats.UNSUPPORTED.toLong() && it >= 0L }
+        networkSpeedTracker.reset(SystemClock.elapsedRealtime(), episodeInitialRx)
         networkSpeed = "加载中..."
         multiThreadBadge?.visibility = if (isMultiThreadProxyUrl(currentMediaUrl)) View.VISIBLE else View.GONE
         pendingStartPositionSec = 0.0

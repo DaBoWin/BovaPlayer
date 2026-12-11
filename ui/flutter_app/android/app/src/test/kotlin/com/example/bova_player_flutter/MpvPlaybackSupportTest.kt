@@ -154,4 +154,73 @@ class MpvPlaybackSupportTest {
         assertTrue(shouldAutoAdvanceMpvEpisode(true, 2698.5, 2700.0, 0, 8))
         assertTrue(!shouldAutoAdvanceMpvEpisode(true, 2698.5, 2700.0, 7, 8))
     }
+
+    @Test
+    fun rollingNetworkSpeedTrackerSmoothsBurstsAndAvoidsZeroFlashes() {
+        val tracker = RollingNetworkSpeedTracker(minSampleIntervalMs = 950L, windowMs = 3000L)
+        tracker.reset(nowMs = 0L, initialUidRxBytes = 0L)
+
+        // 首次 1s 突发拉取 6 MB -> 6.00 MB/s
+        assertEquals(
+            "6.00 MB/s",
+            tracker.sampleFormatted(
+                nowMs = 1000L,
+                uidRxBytes = 6L * 1024 * 1024,
+                mpvBytesPerSec = 0.0,
+                isMultiThreadProxied = true,
+                fileLoaded = true
+            )
+        )
+
+        // 500ms 内的定时器心跳（<950ms）保持上次网速，绝不穿透回退为 0 B/s
+        assertEquals(
+            "6.00 MB/s",
+            tracker.sampleFormatted(
+                nowMs = 1500L,
+                uidRxBytes = 6L * 1024 * 1024,
+                mpvBytesPerSec = 0.0,
+                isMultiThreadProxied = true,
+                fileLoaded = true
+            )
+        )
+
+        // 第 2 秒内核 eBPF 暂未刷新增量（delta=0），滑动窗口平滑显示 3.00 MB/s 而非闪成 0 B/s
+        assertEquals(
+            "3.00 MB/s",
+            tracker.sampleFormatted(
+                nowMs = 2000L,
+                uidRxBytes = 6L * 1024 * 1024,
+                mpvBytesPerSec = 0.0,
+                isMultiThreadProxied = true,
+                fileLoaded = true
+            )
+        )
+
+        // 第 3 秒继续突发拉取 6 MB（累计 12 MB / 3s = 4.00 MB/s）
+        assertEquals(
+            "4.00 MB/s",
+            tracker.sampleFormatted(
+                nowMs = 3000L,
+                uidRxBytes = 12L * 1024 * 1024,
+                mpvBytesPerSec = 0.0,
+                isMultiThreadProxied = true,
+                fileLoaded = true
+            )
+        )
+
+        // 连续超过 3 秒完全无流量（如暂停或预缓冲彻底停止）后自然回落到 0 B/s
+        tracker.sampleFormatted(4000L, 12L * 1024 * 1024, 0.0, true, true)
+        tracker.sampleFormatted(5000L, 12L * 1024 * 1024, 0.0, true, true)
+        tracker.sampleFormatted(6000L, 12L * 1024 * 1024, 0.0, true, true)
+        assertEquals(
+            "0 B/s",
+            tracker.sampleFormatted(
+                nowMs = 7000L,
+                uidRxBytes = 12L * 1024 * 1024,
+                mpvBytesPerSec = 0.0,
+                isMultiThreadProxied = true,
+                fileLoaded = true
+            )
+        )
+    }
 }
