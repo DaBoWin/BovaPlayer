@@ -26,7 +26,9 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       fontFamily: DesignSystem.fontFamily,
+      fontFamilyFallback: DesignSystem.fontFallback,
       useMaterial3: true,
+      splashFactory: NoSplash.splashFactory,
       brightness: Brightness.light,
       colorScheme: const ColorScheme.light(
         primary: buttonAccent,
@@ -37,6 +39,10 @@ class AppTheme {
         onError: Colors.white,
         surface: DesignSystem.neutral50,
         onSurface: DesignSystem.neutral900,
+        onSurfaceVariant: DesignSystem.neutral600,
+        outlineVariant: DesignSystem.neutral300,
+        surfaceContainer: Colors.white,
+        surfaceContainerHigh: Colors.white,
         surfaceContainerHighest: DesignSystem.neutral100,
       ),
       scaffoldBackgroundColor: DesignSystem.neutral50,
@@ -62,6 +68,25 @@ class AppTheme {
           ),
         ),
         shadowColor: DesignSystem.neutral900.withValues(alpha: 0.06),
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(DesignSystem.radiusXl),
+          ),
+        ),
+      ),
+      popupMenuTheme: const PopupMenuThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(DesignSystem.radiusMd),
+          ),
+          side: BorderSide(color: DesignSystem.neutral200),
+        ),
       ),
       inputDecorationTheme: const InputDecorationTheme(
         filled: true,
@@ -101,7 +126,7 @@ class AppTheme {
           vertical: DesignSystem.space3,
         ),
         hintStyle: TextStyle(
-          color: DesignSystem.neutral400,
+          color: DesignSystem.neutral500,
           fontSize: DesignSystem.textBase,
         ),
       ),
@@ -119,10 +144,7 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusFull),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightSemibold,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightSemibold),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -138,10 +160,7 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusFull),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightSemibold,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightSemibold),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -151,10 +170,7 @@ class AppTheme {
             horizontal: DesignSystem.space4,
             vertical: DesignSystem.space3,
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightMedium,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightMedium),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -174,10 +190,7 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusFull),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightMedium,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightMedium),
         ),
       ),
       iconTheme: const IconThemeData(
@@ -203,90 +216,42 @@ class AppTheme {
         ),
         elevation: 0,
       ),
-      textTheme: const TextTheme(
-        displayLarge: TextStyle(
-          fontSize: DesignSystem.text3xl,
-          fontWeight: DesignSystem.weightBold,
-          color: DesignSystem.neutral900,
-          height: DesignSystem.lineHeightTight,
-        ),
-        displayMedium: TextStyle(
-          fontSize: DesignSystem.text2xl,
-          fontWeight: DesignSystem.weightBold,
-          color: DesignSystem.neutral900,
-          height: DesignSystem.lineHeightTight,
-        ),
-        displaySmall: TextStyle(
-          fontSize: DesignSystem.textXl,
-          fontWeight: DesignSystem.weightSemibold,
-          color: DesignSystem.neutral900,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        headlineMedium: TextStyle(
-          fontSize: DesignSystem.textLg,
-          fontWeight: DesignSystem.weightSemibold,
-          color: DesignSystem.neutral900,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        titleLarge: TextStyle(
-          fontSize: DesignSystem.textBase,
-          fontWeight: DesignSystem.weightSemibold,
-          color: DesignSystem.neutral900,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodyLarge: TextStyle(
-          fontSize: DesignSystem.textBase,
-          fontWeight: DesignSystem.weightRegular,
-          color: DesignSystem.neutral900,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodyMedium: TextStyle(
-          fontSize: DesignSystem.textSm,
-          fontWeight: DesignSystem.weightRegular,
-          color: DesignSystem.neutral700,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodySmall: TextStyle(
-          fontSize: DesignSystem.textXs,
-          fontWeight: DesignSystem.weightRegular,
-          color: DesignSystem.neutral600,
-          letterSpacing: 0,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        labelLarge: TextStyle(
-          fontSize: DesignSystem.textSm,
-          fontWeight: DesignSystem.weightMedium,
-          color: DesignSystem.neutral700,
-        ),
-      ),
+      textTheme: DesignSystem.typography(
+          DesignSystem.neutral900, DesignSystem.neutral600),
     );
   }
 
   // ============== 暗黑主题 ==============
 
-  static const Color _darkSurface = Color(0xFF0F0F11);
-  static const Color _darkCard = Color(0xFF1A1A1F);
-  static const Color _darkCardBorder = Color(0xFF2A2A30);
-  static const Color _darkTextPrimary = Color(0xFFF0F0F2);
-  static const Color _darkTextSecondary = Color(0xFFA0A0A8);
-  static const Color _darkTextTertiary = Color(0xFF6B6B75);
-  static const Color _darkAccent = DesignSystem.brandPrimary;
-  static const Color _darkInputFill = Color(0xFF222228);
+  static const Color _darkSurface = Color(0xFF101012);
+  static const Color _darkCard = Color(0xFF1C1C1E);
+  static const Color _darkCardBorder = Color(0xFF38383A);
+  static const Color _darkTextPrimary = Color(0xFFF5F5F7);
+  static const Color _darkTextSecondary = Color(0xFFB5B5BC);
+  static const Color _darkTextTertiary = Color(0xFF93939B);
+  static const Color _darkAccent = Color(0xFFFF4766);
+  static const Color _darkInputFill = Color(0xFF29292C);
 
   static ThemeData get darkTheme {
     return ThemeData(
       fontFamily: DesignSystem.fontFamily,
+      fontFamilyFallback: DesignSystem.fontFallback,
       useMaterial3: true,
+      splashFactory: NoSplash.splashFactory,
       brightness: Brightness.dark,
       colorScheme: const ColorScheme.dark(
         primary: _darkAccent,
-        onPrimary: Colors.white,
+        onPrimary: _darkSurface,
         secondary: _darkAccent,
-        onSecondary: Colors.white,
+        onSecondary: _darkSurface,
         error: Color(0xFFEF4444),
         onError: Colors.white,
         surface: _darkSurface,
         onSurface: _darkTextPrimary,
+        onSurfaceVariant: _darkTextSecondary,
+        outlineVariant: _darkCardBorder,
+        surfaceContainer: _darkCard,
+        surfaceContainerHigh: _darkCard,
         surfaceContainerHighest: _darkCard,
       ),
       scaffoldBackgroundColor: _darkSurface,
@@ -311,6 +276,26 @@ class AppTheme {
             Radius.circular(DesignSystem.radiusMd),
           ),
           side: BorderSide(color: _darkCardBorder, width: 1),
+        ),
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: _darkCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(DesignSystem.radiusXl),
+          ),
+          side: BorderSide(color: _darkCardBorder),
+        ),
+      ),
+      popupMenuTheme: const PopupMenuThemeData(
+        color: _darkCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(DesignSystem.radiusMd),
+          ),
+          side: BorderSide(color: _darkCardBorder),
         ),
       ),
       inputDecorationTheme: const InputDecorationTheme(
@@ -353,7 +338,7 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           elevation: 0,
           backgroundColor: _darkAccent,
-          foregroundColor: Colors.white,
+          foregroundColor: _darkSurface,
           padding: const EdgeInsets.symmetric(
             horizontal: DesignSystem.space6,
             vertical: DesignSystem.space4,
@@ -363,16 +348,13 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusFull),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightSemibold,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightSemibold),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: _darkAccent,
-          foregroundColor: Colors.white,
+          foregroundColor: _darkSurface,
           padding: const EdgeInsets.symmetric(
             horizontal: DesignSystem.space6,
             vertical: DesignSystem.space4,
@@ -382,10 +364,7 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusFull),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightSemibold,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightSemibold),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -395,10 +374,7 @@ class AppTheme {
             horizontal: DesignSystem.space4,
             vertical: DesignSystem.space3,
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightMedium,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightMedium),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -415,10 +391,7 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusFull),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightMedium,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightMedium),
         ),
       ),
       iconTheme: const IconThemeData(
@@ -444,62 +417,7 @@ class AppTheme {
         ),
         elevation: 0,
       ),
-      textTheme: const TextTheme(
-        displayLarge: TextStyle(
-          fontSize: DesignSystem.text3xl,
-          fontWeight: DesignSystem.weightBold,
-          color: _darkTextPrimary,
-          height: DesignSystem.lineHeightTight,
-        ),
-        displayMedium: TextStyle(
-          fontSize: DesignSystem.text2xl,
-          fontWeight: DesignSystem.weightBold,
-          color: _darkTextPrimary,
-          height: DesignSystem.lineHeightTight,
-        ),
-        displaySmall: TextStyle(
-          fontSize: DesignSystem.textXl,
-          fontWeight: DesignSystem.weightSemibold,
-          color: _darkTextPrimary,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        headlineMedium: TextStyle(
-          fontSize: DesignSystem.textLg,
-          fontWeight: DesignSystem.weightSemibold,
-          color: _darkTextPrimary,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        titleLarge: TextStyle(
-          fontSize: DesignSystem.textBase,
-          fontWeight: DesignSystem.weightSemibold,
-          color: _darkTextPrimary,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodyLarge: TextStyle(
-          fontSize: DesignSystem.textBase,
-          fontWeight: DesignSystem.weightRegular,
-          color: _darkTextPrimary,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodyMedium: TextStyle(
-          fontSize: DesignSystem.textSm,
-          fontWeight: DesignSystem.weightRegular,
-          color: _darkTextSecondary,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodySmall: TextStyle(
-          fontSize: DesignSystem.textXs,
-          fontWeight: DesignSystem.weightRegular,
-          color: _darkTextTertiary,
-          letterSpacing: 0,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        labelLarge: TextStyle(
-          fontSize: DesignSystem.textSm,
-          fontWeight: DesignSystem.weightMedium,
-          color: _darkTextSecondary,
-        ),
-      ),
+      textTheme: DesignSystem.typography(_darkTextPrimary, _darkTextSecondary),
     );
   }
 
@@ -549,7 +467,9 @@ class AppTheme {
   static ThemeData get cyberpunkTheme {
     return ThemeData(
       fontFamily: DesignSystem.fontFamily,
+      fontFamilyFallback: DesignSystem.fontFallback,
       useMaterial3: true,
+      splashFactory: NoSplash.splashFactory,
       brightness: Brightness.dark,
       colorScheme: const ColorScheme.dark(
         primary: _cyberNeon,
@@ -561,6 +481,10 @@ class AppTheme {
         onError: Colors.white,
         surface: _cyberBg,
         onSurface: _cyberTextPrimary,
+        onSurfaceVariant: _cyberTextSecondary,
+        outlineVariant: _cyberCardBorder,
+        surfaceContainer: _cyberCard,
+        surfaceContainerHigh: _cyberCard,
         surfaceContainerHighest: _cyberCard,
       ),
       scaffoldBackgroundColor: _cyberBg,
@@ -588,6 +512,30 @@ class AppTheme {
           side: BorderSide(
             color: _cyberNeon.withValues(alpha: 0.2),
             width: 1,
+          ),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: _cyberCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(
+            Radius.circular(DesignSystem.radiusMd),
+          ),
+          side: BorderSide(
+            color: _cyberNeon.withValues(alpha: 0.25),
+          ),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: _cyberCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(
+            Radius.circular(DesignSystem.radiusSm),
+          ),
+          side: BorderSide(
+            color: _cyberNeon.withValues(alpha: 0.25),
           ),
         ),
       ),
@@ -644,11 +592,7 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusSm),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightBold,
-            letterSpacing: 1.0,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightBold),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -664,11 +608,7 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusSm),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightBold,
-            letterSpacing: 1.0,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightBold),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -678,11 +618,7 @@ class AppTheme {
             horizontal: DesignSystem.space4,
             vertical: DesignSystem.space3,
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightMedium,
-            letterSpacing: 0.5,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightMedium),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -702,11 +638,7 @@ class AppTheme {
               Radius.circular(DesignSystem.radiusSm),
             ),
           ),
-          textStyle: const TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightMedium,
-            letterSpacing: 0.5,
-          ),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightMedium),
         ),
       ),
       iconTheme: const IconThemeData(
@@ -733,70 +665,8 @@ class AppTheme {
         ),
         elevation: 0,
       ),
-      textTheme: const TextTheme(
-        displayLarge: TextStyle(
-          fontSize: DesignSystem.text3xl,
-          fontWeight: DesignSystem.weightBold,
-          color: _cyberTextPrimary,
-          letterSpacing: 1.0,
-          height: DesignSystem.lineHeightTight,
-        ),
-        displayMedium: TextStyle(
-          fontSize: DesignSystem.text2xl,
-          fontWeight: DesignSystem.weightBold,
-          color: _cyberTextPrimary,
-          letterSpacing: 0.5,
-          height: DesignSystem.lineHeightTight,
-        ),
-        displaySmall: TextStyle(
-          fontSize: DesignSystem.textXl,
-          fontWeight: DesignSystem.weightSemibold,
-          color: _cyberTextPrimary,
-          letterSpacing: 0.3,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        headlineMedium: TextStyle(
-          fontSize: DesignSystem.textLg,
-          fontWeight: DesignSystem.weightSemibold,
-          color: _cyberTextPrimary,
-          letterSpacing: 0.2,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        titleLarge: TextStyle(
-          fontSize: DesignSystem.textBase,
-          fontWeight: DesignSystem.weightSemibold,
-          color: _cyberTextPrimary,
-          letterSpacing: 0.2,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodyLarge: TextStyle(
-          fontSize: DesignSystem.textBase,
-          fontWeight: DesignSystem.weightRegular,
-          color: _cyberTextPrimary,
-          letterSpacing: 0,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodyMedium: TextStyle(
-          fontSize: DesignSystem.textSm,
-          fontWeight: DesignSystem.weightRegular,
-          color: _cyberTextSecondary,
-          letterSpacing: 0,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        bodySmall: TextStyle(
-          fontSize: DesignSystem.textXs,
-          fontWeight: DesignSystem.weightRegular,
-          color: _cyberTextTertiary,
-          letterSpacing: 0,
-          height: DesignSystem.lineHeightNormal,
-        ),
-        labelLarge: TextStyle(
-          fontSize: DesignSystem.textSm,
-          fontWeight: DesignSystem.weightMedium,
-          color: _cyberTextSecondary,
-          letterSpacing: 0.5,
-        ),
-      ),
+      textTheme:
+          DesignSystem.typography(_cyberTextPrimary, _cyberTextSecondary),
     );
   }
 
@@ -805,7 +675,9 @@ class AppTheme {
   static ThemeData get sweetieProTheme {
     return ThemeData(
       fontFamily: DesignSystem.fontFamily,
+      fontFamilyFallback: DesignSystem.fontFallback,
       useMaterial3: true,
+      splashFactory: NoSplash.splashFactory,
       brightness: Brightness.light,
       colorScheme: const ColorScheme.light(
         primary: _sweetieHotPink,
@@ -817,6 +689,10 @@ class AppTheme {
         onError: Colors.white,
         surface: _sweetieBg,
         onSurface: _sweetieTextPrimary,
+        onSurfaceVariant: _sweetieTextSecondary,
+        outlineVariant: _sweetieCardBorder,
+        surfaceContainer: _sweetieCard,
+        surfaceContainerHigh: _sweetieCard,
         surfaceContainerHighest: _sweetieCard,
       ),
       scaffoldBackgroundColor: _sweetieBg,
@@ -845,6 +721,26 @@ class AppTheme {
             color: _sweetieHotPink.withValues(alpha: 0.18),
             width: 1,
           ),
+        ),
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: _sweetieCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(DesignSystem.radiusXl),
+          ),
+          side: BorderSide(color: _sweetieCardBorder),
+        ),
+      ),
+      popupMenuTheme: const PopupMenuThemeData(
+        color: _sweetieCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(DesignSystem.radiusMd),
+          ),
+          side: BorderSide(color: _sweetieCardBorder),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -889,9 +785,7 @@ class AppTheme {
             borderRadius:
                 BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
           ),
-          textStyle: const TextStyle(
-              fontSize: DesignSystem.textBase,
-              fontWeight: DesignSystem.weightBold),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightBold),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -904,9 +798,7 @@ class AppTheme {
             borderRadius:
                 BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
           ),
-          textStyle: const TextStyle(
-              fontSize: DesignSystem.textBase,
-              fontWeight: DesignSystem.weightBold),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightBold),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -914,9 +806,7 @@ class AppTheme {
           foregroundColor: _sweetieHotPink,
           padding: const EdgeInsets.symmetric(
               horizontal: DesignSystem.space4, vertical: DesignSystem.space3),
-          textStyle: const TextStyle(
-              fontSize: DesignSystem.textBase,
-              fontWeight: DesignSystem.weightMedium),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightMedium),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -931,9 +821,7 @@ class AppTheme {
             borderRadius:
                 BorderRadius.all(Radius.circular(DesignSystem.radiusFull)),
           ),
-          textStyle: const TextStyle(
-              fontSize: DesignSystem.textBase,
-              fontWeight: DesignSystem.weightMedium),
+          textStyle: DesignSystem.buttonText(DesignSystem.weightMedium),
         ),
       ),
       iconTheme: const IconThemeData(color: _sweetieTextSecondary, size: 20),
@@ -953,61 +841,8 @@ class AppTheme {
             fontWeight: DesignSystem.weightMedium),
         elevation: 0,
       ),
-      textTheme: const TextTheme(
-        displayLarge: TextStyle(
-            fontSize: DesignSystem.text3xl,
-            fontWeight: DesignSystem.weightBold,
-            color: _sweetieTextPrimary,
-            letterSpacing: 0,
-            height: DesignSystem.lineHeightTight),
-        displayMedium: TextStyle(
-            fontSize: DesignSystem.text2xl,
-            fontWeight: DesignSystem.weightBold,
-            color: _sweetieTextPrimary,
-            letterSpacing: 0,
-            height: DesignSystem.lineHeightTight),
-        displaySmall: TextStyle(
-            fontSize: DesignSystem.textXl,
-            fontWeight: DesignSystem.weightSemibold,
-            color: _sweetieTextPrimary,
-            letterSpacing: 0,
-            height: DesignSystem.lineHeightNormal),
-        headlineMedium: TextStyle(
-            fontSize: DesignSystem.textLg,
-            fontWeight: DesignSystem.weightSemibold,
-            color: _sweetieTextPrimary,
-            letterSpacing: 0,
-            height: DesignSystem.lineHeightNormal),
-        titleLarge: TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightSemibold,
-            color: _sweetieTextPrimary,
-            letterSpacing: 0,
-            height: DesignSystem.lineHeightNormal),
-        bodyLarge: TextStyle(
-            fontSize: DesignSystem.textBase,
-            fontWeight: DesignSystem.weightRegular,
-            color: _sweetieTextPrimary,
-            letterSpacing: 0,
-            height: DesignSystem.lineHeightNormal),
-        bodyMedium: TextStyle(
-            fontSize: DesignSystem.textSm,
-            fontWeight: DesignSystem.weightRegular,
-            color: _sweetieTextSecondary,
-            letterSpacing: 0,
-            height: DesignSystem.lineHeightNormal),
-        bodySmall: TextStyle(
-            fontSize: DesignSystem.textXs,
-            fontWeight: DesignSystem.weightRegular,
-            color: _sweetieTextTertiary,
-            letterSpacing: 0,
-            height: DesignSystem.lineHeightNormal),
-        labelLarge: TextStyle(
-            fontSize: DesignSystem.textSm,
-            fontWeight: DesignSystem.weightMedium,
-            color: _sweetieTextSecondary,
-            letterSpacing: 0.3),
-      ),
+      textTheme:
+          DesignSystem.typography(_sweetieTextPrimary, _sweetieTextSecondary),
     );
   }
 }

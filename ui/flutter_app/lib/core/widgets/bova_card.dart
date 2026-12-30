@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+
 import '../theme/design_system.dart';
 
 /// BovaPlayer 卡片组件
 ///
 /// 特点：
-/// - 微妙的阴影和圆角
-/// - 悬停时的流体动效
-/// - 可点击的交互反馈
+/// - 遵循 `Theme.of(context).cardTheme` 表面色与圆角
+/// - 使用 `colorScheme.outlineVariant` 细线边框
+/// - 可交互卡片支持悬停微动效、按压缩放与键盘焦点环，并尊重 `DesignSystem.motion(context)`
 class BovaCard extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -15,6 +16,8 @@ class BovaCard extends StatefulWidget {
   final bool showShadow;
   final double? width;
   final double? height;
+  final BorderRadiusGeometry? borderRadius;
+  final Color? borderColor;
 
   const BovaCard({
     super.key,
@@ -25,89 +28,152 @@ class BovaCard extends StatefulWidget {
     this.showShadow = true,
     this.width,
     this.height,
+    this.borderRadius,
+    this.borderColor,
   });
 
   @override
   State<BovaCard> createState() => _BovaCardState();
 }
 
-class _BovaCardState extends State<BovaCard>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _elevationAnimation;
+class _BovaCardState extends State<BovaCard> {
+  bool _isHovered = false;
+  bool _isFocused = false;
+  bool _isPressed = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: DesignSystem.durationNormal,
-      vsync: this,
-    );
-
-    _elevationAnimation = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _controller, curve: DesignSystem.easeOutQuart),
-    );
+  void _setHovered(bool value) {
+    if (_isHovered == value) return;
+    setState(() => _isHovered = value);
   }
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
+  void _setFocused(bool value) {
+    if (_isFocused == value) return;
+    setState(() => _isFocused = value);
   }
 
-  void _handleHoverEnter(PointerEvent event) {
-    if (widget.onTap != null) _controller.forward();
-  }
-
-  void _handleHoverExit(PointerEvent event) {
-    if (widget.onTap != null) _controller.reverse();
+  void _setPressed(bool value) {
+    if (_isPressed == value) return;
+    setState(() => _isPressed = value);
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cardTheme = theme.cardTheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final isInteractive = widget.onTap != null;
+    final duration = DesignSystem.motion(context);
 
-    return MouseRegion(
-      onEnter: _handleHoverEnter,
-      onExit: _handleHoverExit,
-      cursor: widget.onTap != null
-          ? SystemMouseCursors.click
-          : SystemMouseCursors.basic,
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            return Container(
-              width: widget.width,
-              height: widget.height,
-              padding:
-                  widget.padding ?? const EdgeInsets.all(DesignSystem.space4),
-              decoration: BoxDecoration(
-                color: widget.backgroundColor ?? scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
-                border: Border.all(
-                  color: scheme.outlineVariant.withValues(
-                    alpha: isDark ? 0.2 : 0.12,
-                  ),
-                ),
-                boxShadow: widget.showShadow && !isDark
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(
-                            0.035 + (_elevationAnimation.value * 0.025),
-                          ),
-                          blurRadius: 5 + (_elevationAnimation.value * 4),
-                          offset:
-                              Offset(0, 1 + (_elevationAnimation.value * 2)),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: widget.child,
-            );
-          },
+    final roundedShape = cardTheme.shape is RoundedRectangleBorder
+        ? cardTheme.shape as RoundedRectangleBorder
+        : null;
+    final resolvedRadius = widget.borderRadius ??
+        roundedShape?.borderRadius ??
+        BorderRadius.circular(DesignSystem.radiusMd);
+
+    final themeSide = roundedShape != null && roundedShape.side != BorderSide.none
+        ? roundedShape.side
+        : null;
+
+    final baseColor = widget.backgroundColor ??
+        cardTheme.color ??
+        scheme.surfaceContainerHighest;
+    final effectiveColor = isInteractive && _isHovered
+        ? Color.alphaBlend(
+            scheme.primary.withValues(alpha: isDark ? 0.055 : 0.025),
+            baseColor,
+          )
+        : baseColor;
+
+    final baseBorderColor = widget.borderColor ??
+        themeSide?.color ??
+        scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.5);
+
+    final effectiveBorderColor = isInteractive && _isFocused
+        ? scheme.primary
+        : isInteractive && _isHovered
+            ? Color.lerp(baseBorderColor, scheme.primary, isDark ? 0.55 : 0.45)!
+            : baseBorderColor;
+
+    final effectiveBorderWidth = isInteractive && _isFocused
+        ? 1.5
+        : isInteractive && _isHovered
+            ? 1.0
+            : (themeSide?.width ?? 0.75);
+
+    final shadows = <BoxShadow>[
+      if (isInteractive && _isFocused)
+        BoxShadow(
+          color: scheme.primary.withValues(alpha: isDark ? 0.28 : 0.16),
+          spreadRadius: 2,
+          blurRadius: 0,
+        ),
+      if (widget.showShadow && !isDark)
+        BoxShadow(
+          color: (cardTheme.shadowColor ?? DesignSystem.neutral900).withValues(
+            alpha: isInteractive && _isHovered ? 0.075 : 0.04,
+          ),
+          blurRadius: isInteractive && _isHovered ? 12 : 6,
+          offset: Offset(0, isInteractive && _isHovered ? 4 : 2),
+        ),
+    ];
+
+    final cardContent = AnimatedContainer(
+      duration: duration,
+      curve: DesignSystem.easeOutQuart,
+      width: widget.width,
+      height: widget.height,
+      padding: widget.padding ?? const EdgeInsets.all(DesignSystem.space4),
+      decoration: BoxDecoration(
+        color: effectiveColor,
+        borderRadius: resolvedRadius,
+        border: Border.all(
+          color: effectiveBorderColor,
+          width: effectiveBorderWidth,
+        ),
+        boxShadow: shadows.isEmpty ? null : shadows,
+      ),
+      child: widget.child,
+    );
+
+    if (!isInteractive) {
+      return cardContent;
+    }
+
+    return Semantics(
+      button: true,
+      enabled: true,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: _setHovered,
+        onShowFocusHighlight: _setFocused,
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap?.call();
+              return null;
+            },
+          ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap?.call();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onTapDown: (_) => _setPressed(true),
+          onTapUp: (_) => _setPressed(false),
+          onTapCancel: () => _setPressed(false),
+          child: AnimatedScale(
+            scale: _isPressed ? 0.99 : 1.0,
+            duration: duration,
+            curve: DesignSystem.easeOutQuart,
+            child: cardContent,
+          ),
         ),
       ),
     );
@@ -135,20 +201,23 @@ class BovaMediaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cardShape = theme.cardTheme.shape;
+    final topRadius = cardShape is RoundedRectangleBorder
+        ? cardShape.borderRadius.resolve(Directionality.of(context)).topLeft
+        : const Radius.circular(DesignSystem.radiusMd);
+
     return BovaCard(
       onTap: onTap,
       padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 缩略图
           AspectRatio(
             aspectRatio: aspectRatio,
             child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(DesignSystem.radiusLg),
-              ),
+              borderRadius: BorderRadius.vertical(top: topRadius),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -174,7 +243,7 @@ class BovaMediaCard extends StatelessWidget {
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            Colors.black.withOpacity(0.6),
+                            Colors.black.withValues(alpha: 0.6),
                           ],
                         ),
                       ),
@@ -190,7 +259,6 @@ class BovaMediaCard extends StatelessWidget {
               ),
             ),
           ),
-
           Padding(
             padding: const EdgeInsets.all(DesignSystem.space3),
             child: Column(

@@ -1,17 +1,15 @@
+import 'package:flutter/cupertino.dart'
+    show CupertinoActivityIndicator, CupertinoIcons, CupertinoSearchTextField;
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../../../core/providers/theme_provider.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/design_system.dart';
 import '../../../l10n/generated/app_localizations.dart';
-import '../../../widgets/custom_app_bar.dart';
 import '../controllers/discover_search_controller.dart';
 import '../models/tmdb_media_item.dart';
 import '../services/discover_library_resolver_service.dart';
 import '../services/tmdb_credentials.dart';
 import '../services/tmdb_service.dart';
 import '../widgets/discover_bookmark_button.dart';
+import '../widgets/discover_empty_state.dart';
 import '../widgets/discover_matched_source_strip.dart';
 import '../widgets/discover_poster_card.dart';
 
@@ -53,11 +51,23 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
   void initState() {
     super.initState();
     _controller = DiscoverSearchController(service: widget.tmdbService);
-    _textController = TextEditingController()
-      ..addListener(() {
-        if (mounted) setState(() {});
-      });
+    _textController = TextEditingController();
+    _textController.addListener(_handleTextChanged);
     TmdbCredentials.revision.addListener(_handleCredentialChange);
+  }
+
+  void _handleTextChanged() {
+    if (!mounted) return;
+    final value = _textController.text;
+    final trimmed = value.trim();
+    // The controller trims its query, so a trailing space would otherwise be
+    // treated as a new query and restart the debounce before the user stops.
+    if (trimmed == _controller.query) return;
+    if (trimmed.isEmpty) {
+      _controller.updateQuery('');
+      return;
+    }
+    _controller.updateQuery(value);
   }
 
   void _handleCredentialChange() {
@@ -73,6 +83,7 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
   void dispose() {
     TmdbCredentials.revision.removeListener(_handleCredentialChange);
     _controller.dispose();
+    _textController.removeListener(_handleTextChanged);
     _textController.dispose();
     super.dispose();
   }
@@ -104,73 +115,48 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
       animation: animation,
       builder: (context, _) {
         final scheme = Theme.of(context).colorScheme;
-        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final inset = MediaQuery.sizeOf(context).width < 680 ? 16.0 : 28.0;
         final l = S.of(context);
 
         return CustomScrollView(
           physics: const BouncingScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(28, 24, 28, 8),
+                padding: EdgeInsets.fromLTRB(inset, 16, inset, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: scheme.surface,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: isDark
-                              ? scheme.outline.withValues(alpha: 0.15)
-                              : DesignSystem.neutral200,
+                    CupertinoSearchTextField(
+                      controller: _textController,
+                      autofocus: _controller.isConfigured,
+                      enabled: _controller.isConfigured,
+                      placeholder: l.discoverSearchHint,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                      placeholderStyle: Theme.of(context)
+                          .textTheme
+                          .bodyLarge
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 12, horizontal: 6),
+                      backgroundColor: scheme.onSurface.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(12),
+                      onSubmitted: (_) => _controller.searchNow(),
+                    ),
+                    if (_controller.query.isNotEmpty &&
+                        _controller.isConfigured) ...[
+                      const SizedBox(height: 16),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          l.discoverSearchResultsFor(_controller.query),
+                          style: Theme.of(context).textTheme.titleLarge,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        boxShadow: DesignSystem.shadowSm,
                       ),
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 14),
-                          Icon(
-                            Icons.search_rounded,
-                            color: scheme.onSurface.withValues(alpha: 0.5),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: _textController,
-                              autofocus: true,
-                              onChanged: _controller.updateQuery,
-                              onSubmitted: (_) => _controller.searchNow(),
-                              decoration: InputDecoration(
-                                hintText: l.discoverSearchHint,
-                                border: InputBorder.none,
-                              ),
-                            ),
-                          ),
-                          if (_textController.text.isNotEmpty)
-                            IconButton(
-                              onPressed: () {
-                                _textController.clear();
-                                _controller.updateQuery('');
-                              },
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                          const SizedBox(width: 6),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      _controller.query.isEmpty
-                          ? l.discoverSearchGuide
-                          : l.discoverSearchResultsFor(_controller.query),
-                      style: TextStyle(
-                        fontSize: DesignSystem.textBase,
-                        color: scheme.onSurface.withValues(alpha: 0.5),
-                        height: 1.45,
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -179,9 +165,11 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: DiscoverEmptyState(
+                  icon: CupertinoIcons.search,
                   title: l.discoverTmdbNotConfigured,
                   subtitle: l.discoverTmdbNotConfiguredHint,
-                  actionLabel: l.settingsTitle,
+                  actionLabel: l.discoverConfigureTmdb,
+                  actionIcon: CupertinoIcons.gear_alt,
                   onAction: widget.onOpenSettings,
                 ),
               )
@@ -189,6 +177,7 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: DiscoverEmptyState(
+                  icon: CupertinoIcons.search,
                   title: l.discoverStartSearching,
                   subtitle: l.discoverSearchExploreHint,
                 ),
@@ -197,73 +186,60 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
-                  child: CircularProgressIndicator(
+                  child: CupertinoActivityIndicator(
+                    radius: 13,
                     color: scheme.primary,
                   ),
+                ),
+              )
+            else if (_controller.errorMessage != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: DiscoverEmptyState(
+                  tone: DiscoverEmptyTone.error,
+                  icon: CupertinoIcons.wifi_slash,
+                  title: l.discoverUnableToLoad,
+                  subtitle: l.settingsTmdbTestNetworkError,
+                  actionLabel: l.discoverTryAgain,
+                  actionIcon: CupertinoIcons.arrow_clockwise,
+                  onAction: _controller.searchNow,
                 ),
               )
             else if (_controller.results.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: DiscoverEmptyState(
+                  icon: CupertinoIcons.search,
                   title: l.discoverNoResults,
                   subtitle: l.discoverNoResultsHint,
                 ),
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(28, 8, 28, 28),
-                sliver: SliverGrid(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final item = _controller.results[index];
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: DiscoverPosterCard(
-                              item: item,
-                              posterUrl: _controller.imageUrl(item.posterPath,
-                                  size: 'w500'),
-                              onTap: () => widget.onExploreItem(item),
-                              overlayAction: DiscoverBookmarkButton(
-                                isActive: widget.isBookmarked(item),
-                                onTap: () async {
-                                  await widget.onToggleBookmark(item);
-                                  if (mounted) setState(() {});
-                                },
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              DiscoverSearchActionChip(
-                                label: l.discoverExplore,
-                                icon: Icons.arrow_forward_rounded,
-                                accentColor: scheme.onSurface,
-                                onTap: () => widget.onExploreItem(item),
-                              ),
-                              ..._buildQuickPlayButtons(item).expand(
-                                (widget) => [
-                                  const SizedBox(height: 8),
-                                  widget,
-                                ],
-                              ),
-                            ],
-                          ),
-                        ],
-                      );
-                    },
-                    childCount: _controller.results.length,
-                  ),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 240,
-                    crossAxisSpacing: 18,
-                    mainAxisSpacing: 24,
-                    mainAxisExtent: 454,
-                  ),
+                padding: EdgeInsets.fromLTRB(inset, 8, inset, 28),
+                sliver: DiscoverPosterGrid(
+                  itemCount: _controller.results.length,
+                  itemBuilder: (context, index) {
+                    final item = _controller.results[index];
+                    return DiscoverPosterCard(
+                      key: ValueKey(
+                          'discover-search-${item.mediaType}-${item.id}'),
+                      item: item,
+                      posterUrl:
+                          _controller.imageUrl(item.posterPath, size: 'w500'),
+                      onTap: () => widget.onExploreItem(item),
+                      quickPlayButtons: _buildQuickPlayButtons(item),
+                      overlayAction: DiscoverBookmarkButton(
+                        key: ValueKey(
+                            'discover-search-bookmark-${item.mediaType}-${item.id}'),
+                        isActive: widget.isBookmarked(item),
+                        onTap: () async {
+                          await widget.onToggleBookmark(item);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    );
+                  },
                 ),
               ),
           ],
@@ -285,159 +261,12 @@ class _DiscoverSearchPageState extends State<DiscoverSearchPage> {
 
     return Scaffold(
       backgroundColor: bg,
-      appBar: const CustomAppBar(title: 'Search'),
-      body: _buildBody(),
-    );
-  }
-}
-
-class DiscoverSearchActionChip extends StatelessWidget {
-  const DiscoverSearchActionChip({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.accentColor,
-    required this.onTap,
-    this.maxWidth,
-    this.trailing,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color accentColor;
-  final VoidCallback onTap;
-  final double? maxWidth;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        constraints:
-            maxWidth == null ? null : BoxConstraints(maxWidth: maxWidth!),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: isDark
-                ? scheme.outline.withValues(alpha: 0.15)
-                : DesignSystem.neutral200,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: maxWidth == null ? MainAxisSize.min : MainAxisSize.max,
-          children: [
-            Icon(icon, size: 15, color: accentColor),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: DesignSystem.textSm,
-                  fontWeight: DesignSystem.weightSemibold,
-                  color: scheme.onSurface,
-                ),
-              ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              trailing!,
-            ],
-          ],
-        ),
+      appBar: AppBar(
+        backgroundColor: bg,
+        title: Text(S.of(context).actionSearch,
+            style: Theme.of(context).textTheme.titleLarge),
       ),
+      body: SafeArea(top: false, child: _buildBody()),
     );
   }
-}
-
-class DiscoverEmptyState extends StatelessWidget {
-  const DiscoverEmptyState({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  final String title;
-  final String subtitle;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = _resolveAccent(context);
-    final scheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: DesignSystem.shadowSm,
-              ),
-              child: Icon(
-                Icons.search_rounded,
-                color: accent,
-                size: 28,
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: DesignSystem.weightSemibold,
-                color: scheme.onSurface,
-                letterSpacing: 0,
-              ),
-            ),
-            const SizedBox(height: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: DesignSystem.textBase,
-                  color: scheme.onSurface.withValues(alpha: 0.5),
-                  height: 1.55,
-                ),
-              ),
-            ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: onAction,
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: Text(actionLabel!),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Shared accent color resolver for discover search widgets.
-Color _resolveAccent(BuildContext context) {
-  final mode = context.read<ThemeProvider>().themeMode;
-  if (mode == AppThemeMode.cyberpunk) return AppTheme.cyberNeon;
-  if (mode == AppThemeMode.sweetiePro) return AppTheme.sweetieHotPink;
-  return Theme.of(context).colorScheme.primary;
 }

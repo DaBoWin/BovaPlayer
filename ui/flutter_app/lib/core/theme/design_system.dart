@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 /// BovaPlayer 设计系统
 ///
 /// 设计理念：精致极简主义 + 流体动效
-/// - 温暖的中性色调（摆脱冷色调 AI 美学）
+/// - 中性灰的界面层级，玫红突出主要操作
 /// - 精致的微交互和流体动效
 /// - 内容优先，UI 退居幕后
 /// - 统一的视觉语言和交互模式
@@ -14,17 +14,17 @@ import 'package:flutter/material.dart';
 class DesignSystem {
   // ============== 颜色系统 ==============
 
-  /// 主色调 - 温暖的石墨色（不是纯黑）
-  static const Color neutral900 = Color(0xFF1C1917); // 主文字
-  static const Color neutral800 = Color(0xFF292524);
-  static const Color neutral700 = Color(0xFF44403C);
-  static const Color neutral600 = Color(0xFF57534E);
-  static const Color neutral500 = Color(0xFF78716C);
-  static const Color neutral400 = Color(0xFFA8A29E);
-  static const Color neutral300 = Color(0xFFD6D3D1);
-  static const Color neutral200 = Color(0xFFE7E5E4);
-  static const Color neutral100 = Color(0xFFF5F5F4);
-  static const Color neutral50 = Color(0xFFFAFAF9);
+  /// 中性色：文字、分隔线与分组背景
+  static const Color neutral900 = Color(0xFF1C1C1E); // 主文字
+  static const Color neutral800 = Color(0xFF2C2C2E);
+  static const Color neutral700 = Color(0xFF3A3A3C);
+  static const Color neutral600 = Color(0xFF535359);
+  static const Color neutral500 = Color(0xFF696970);
+  static const Color neutral400 = Color(0xFF8E8E93);
+  static const Color neutral300 = Color(0xFFC7C7CC);
+  static const Color neutral200 = Color(0xFFE2E2E7);
+  static const Color neutral100 = Color(0xFFEFEFF4);
+  static const Color neutral50 = Color(0xFFF7F7F9);
 
   /// 品牌主色：玫红。状态色、媒体类型色仍在各自语义中使用。
   static const Color brandPrimary = Color(0xFFE11D48);
@@ -61,11 +61,72 @@ class DesignSystem {
   /// 采用各平台原生 UI 字体，不下载远程字体，也不把某个平台字体强套到中文。
   static String? get fontFamily {
     if (kIsWeb) return 'Arial';
-    if (Platform.isMacOS || Platform.isIOS) return 'SF Pro Text';
+    if (Platform.isMacOS || Platform.isIOS) return 'CupertinoSystemText';
     if (Platform.isAndroid) return 'Roboto';
     if (Platform.isWindows) return 'Segoe UI';
     if (Platform.isLinux) return 'Noto Sans';
     return null;
+  }
+
+  // 使用 Flutter 的系统字体别名，让系统根据语言选择相应的中文字形。
+  static String? get displayFontFamily =>
+      !kIsWeb && (Platform.isMacOS || Platform.isIOS)
+          ? 'CupertinoSystemDisplay'
+          : fontFamily;
+
+  static List<String>? get fontFallback {
+    if (kIsWeb) return null;
+    if (Platform.isIOS || Platform.isMacOS) {
+      return const ['PingFang SC', 'Hiragino Sans GB'];
+    }
+    if (Platform.isWindows) return const ['Microsoft YaHei UI'];
+    return null;
+  }
+
+  static TextStyle buttonText(FontWeight weight) => TextStyle(
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
+        fontSize: textBase,
+        fontWeight: weight,
+        height: 1.25,
+        letterSpacing: 0,
+      );
+
+  static TextTheme typography(Color primary, Color secondary) {
+    TextStyle heading(double size, FontWeight weight) => TextStyle(
+          fontFamily: size >= 20 ? displayFontFamily : fontFamily,
+          fontSize: size,
+          height: size >= 28 ? 1.18 : 1.26,
+          fontWeight: weight,
+          letterSpacing: size >= 24 ? -0.45 : -0.15,
+          color: primary,
+        );
+    TextStyle body(double size, Color color,
+            {FontWeight weight = weightRegular}) =>
+        TextStyle(
+          fontSize: size,
+          height: 1.4,
+          fontWeight: weight,
+          letterSpacing: 0,
+          color: color,
+        );
+    return TextTheme(
+      displayLarge: heading(34, weightBold),
+      displayMedium: heading(28, weightBold),
+      displaySmall: heading(24, weightBold),
+      headlineLarge: heading(28, weightBold),
+      headlineMedium: heading(22, weightBold),
+      headlineSmall: heading(20, weightSemibold),
+      titleLarge: heading(17, weightSemibold),
+      titleMedium: heading(15, weightSemibold),
+      titleSmall: heading(13, weightSemibold),
+      bodyLarge: body(16, primary),
+      bodyMedium: body(14, primary),
+      bodySmall: body(13, secondary),
+      labelLarge: body(15, primary, weight: weightSemibold),
+      labelMedium: body(13, secondary, weight: weightMedium),
+      labelSmall: body(11, secondary, weight: weightMedium),
+    );
   }
 
   /// 字体大小 - 使用 Type Scale
@@ -159,6 +220,10 @@ class DesignSystem {
   static const Duration durationSlow = Duration(milliseconds: 350);
 
   /// 缓动曲线 - 使用自然的减速曲线
+  static Duration motion(BuildContext context,
+          [Duration duration = durationFast]) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+
   static const Curve easeOutQuart = Curves.easeOutQuart;
   static const Curve easeOutQuint = Curves.easeOutQuint;
   static const Curve easeOutExpo = Curves.easeOutExpo;

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,11 +6,6 @@ import '../../../../core/theme/design_system.dart';
 import '../../../../features/billing/domain/entities/pricing_config.dart';
 import '../../../../features/billing/presentation/providers/billing_provider.dart';
 import '../../../../l10n/generated/app_localizations.dart';
-
-const Color _pricingAdminAccent = Color(0xFF2563EB);
-const Color _pricingAdminAccentSoft = Color(0xFFDBEAFE);
-const Color _pricingAdminCanvas = Color(0xFFF1F5F9);
-const Color _pricingAdminPanelBorder = Color(0xFFE2E8F0);
 
 class PricingAdminPage extends StatefulWidget {
   const PricingAdminPage({super.key});
@@ -46,14 +42,23 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
   }
 
   void _showError(String message) {
+    final scheme = Theme.of(context).colorScheme;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: DesignSystem.error),
+      SnackBar(
+        content: Text(message, style: TextStyle(color: scheme.onError)),
+        backgroundColor: scheme.error,
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
   void _showSuccess(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: DesignSystem.success),
+      SnackBar(
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+        backgroundColor: DesignSystem.success,
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
@@ -120,14 +125,14 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
     return '$limit';
   }
 
-  Color _planColor(PricingConfig config) {
+  Color _planColor(PricingConfig config, _AdminPalette p) {
     if (config.planId == 'lifetime') {
-      return DesignSystem.accent700;
+      return p.goldAccent;
     }
     if (config.isActive) {
-      return _pricingAdminAccent;
+      return p.accent;
     }
-    return DesignSystem.neutral500;
+    return p.textTertiary;
   }
 
   Future<void> _showEditDialog(PricingConfig config) async {
@@ -157,53 +162,50 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
     final billingProvider = context.watch<BillingProvider>();
     final configs = _filterConfigs(billingProvider.pricingConfigs);
     final l10n = S.of(context);
+    final p = _AdminPalette.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontalPadding = width < DesignSystem.breakpointMobile
+        ? DesignSystem.space4
+        : DesignSystem.space6;
 
     return Scaffold(
-      backgroundColor: _pricingAdminCanvas,
+      backgroundColor: p.canvas,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color: DesignSystem.neutral900,
-            size: 20,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          icon: Icon(
+            CupertinoIcons.chevron_back,
+            color: p.textPrimary,
+            size: 22,
           ),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: Text(
           l10n.pricingAdminTitle,
-          style: const TextStyle(
-            fontSize: DesignSystem.textLg,
-            fontWeight: DesignSystem.weightSemibold,
-            color: DesignSystem.neutral900,
-            letterSpacing: 0,
-          ),
+          style: Theme.of(context)
+                  .textTheme
+                  .titleLarge
+                  ?.copyWith(color: p.textPrimary) ??
+              TextStyle(
+                fontSize: DesignSystem.textLg,
+                fontWeight: DesignSystem.weightSemibold,
+                color: p.textPrimary,
+              ),
         ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: DesignSystem.space3),
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
-                boxShadow: DesignSystem.shadowSm,
-              ),
-              child: IconButton(
-                icon: const Icon(
-                  Icons.refresh_rounded,
-                  size: 18,
-                  color: _pricingAdminAccent,
-                ),
-                onPressed: billingProvider.isLoadingPricingConfigs
-                    ? null
-                    : () => _loadPricingConfigs(force: true),
-                tooltip: l10n.pricingAdminRefreshTooltip,
-              ),
+            child: _AdminActionIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: l10n.pricingAdminRefreshTooltip,
+              palette: p,
+              isLoading: billingProvider.isLoadingPricingConfigs,
+              onPressed: billingProvider.isLoadingPricingConfigs
+                  ? null
+                  : () => _loadPricingConfigs(force: true),
             ),
           ),
         ],
@@ -212,35 +214,49 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
         onRefresh: () => _loadPricingConfigs(force: true),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            DesignSystem.space2,
+            horizontalPadding,
+            DesignSystem.space10,
+          ),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 980),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildHero(billingProvider),
+                  _buildHero(billingProvider, p),
                   const SizedBox(height: DesignSystem.space5),
-                  _buildFilterBar(),
+                  _buildFilterBar(p),
                   const SizedBox(height: DesignSystem.space4),
                   if (billingProvider.isLoadingPricingConfigs &&
                       billingProvider.pricingConfigs.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 80),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 80),
                       child: Center(
-                        child: CircularProgressIndicator(
-                          color: _pricingAdminAccent,
-                        ),
+                        child: CircularProgressIndicator(color: p.accent),
                       ),
                     )
                   else if (configs.isEmpty)
-                    _buildEmptyState()
+                    _buildEmptyState(p)
                   else
                     ...configs.map(
                       (config) => Padding(
                         padding:
                             const EdgeInsets.only(bottom: DesignSystem.space3),
-                        child: _buildConfigCard(config, billingProvider),
+                        child: _PricingConfigCard(
+                          config: config,
+                          accent: _planColor(config, p),
+                          palette: p,
+                          priceText: _formatPrice(config.priceCny),
+                          periodText: _formatPeriod(config),
+                          serversText: _formatLimit(config.maxServers),
+                          devicesText: _formatLimit(config.maxDevices),
+                          storageText: _formatStorage(config.storageQuotaMb),
+                          isUpdating: billingProvider.isUpdatingPricingConfig,
+                          onEdit: () => _showEditDialog(config),
+                        ),
                       ),
                     ),
                 ],
@@ -252,9 +268,10 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
     );
   }
 
-  Widget _buildHero(BillingProvider billingProvider) {
+  Widget _buildHero(BillingProvider billingProvider, _AdminPalette p) {
     final totalPlans = billingProvider.pricingConfigs.length;
-    final activePlans = billingProvider.pricingConfigs.where((item) => item.isActive).length;
+    final activePlans =
+        billingProvider.pricingConfigs.where((item) => item.isActive).length;
     final highestPrice = billingProvider.pricingConfigs.isEmpty
         ? '—'
         : _formatPrice(
@@ -263,24 +280,43 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
                 .reduce((a, b) => a > b ? a : b),
           );
     final l10n = S.of(context);
+    final isCompact = MediaQuery.sizeOf(context).width < 520;
 
     return _buildPanel(
+      p: p,
       padding: EdgeInsets.zero,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
           gradient: LinearGradient(
-            colors: [
-              Colors.white,
-              _pricingAdminAccentSoft.withValues(alpha: 0.7),
-              const Color(0xFFF8FAFC),
-            ],
+            colors: p.isDark
+                ? [
+                    p.panel,
+                    Color.alphaBlend(p.accent.withValues(alpha: 0.08), p.panel),
+                    Color.alphaBlend(
+                      p.goldAccent.withValues(alpha: 0.05),
+                      p.panel,
+                    ),
+                  ]
+                : [
+                    p.panel,
+                    Color.alphaBlend(
+                      p.accentSoft.withValues(alpha: 0.55),
+                      p.panel,
+                    ),
+                    Color.alphaBlend(
+                      p.goldSoft.withValues(alpha: 0.35),
+                      p.panel,
+                    ),
+                  ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(DesignSystem.space6),
+          padding: EdgeInsets.all(
+            isCompact ? DesignSystem.space5 : DesignSystem.space6,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -290,46 +326,62 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
                   vertical: DesignSystem.space1,
                 ),
                 decoration: BoxDecoration(
-                  color: _pricingAdminAccentSoft,
+                  color: p.accentSoft,
                   borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+                  border: Border.all(
+                    color: p.accent.withValues(alpha: p.isDark ? 0.3 : 0.2),
+                  ),
                 ),
                 child: Text(
                   l10n.pricingAdminWorkspace,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: DesignSystem.textXs,
                     fontWeight: DesignSystem.weightSemibold,
-                    color: _pricingAdminAccent,
+                    color: p.accent,
                   ),
                 ),
               ),
               const SizedBox(height: DesignSystem.space4),
               Text(
                 l10n.pricingAdminHeadline,
-                style: const TextStyle(
-                  fontSize: 30,
+                style: TextStyle(
+                  fontFamily: DesignSystem.displayFontFamily,
+                  fontSize: isCompact ? 24 : 30,
                   fontWeight: DesignSystem.weightBold,
-                  color: DesignSystem.neutral900,
-                  letterSpacing: 0,
-                  height: 1.0,
+                  color: p.textPrimary,
+                  letterSpacing: -0.35,
+                  height: 1.15,
                 ),
               ),
-              const SizedBox(height: DesignSystem.space3),
+              const SizedBox(height: DesignSystem.space2),
               Text(
                 l10n.pricingAdminDescription,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: DesignSystem.textSm,
-                  color: DesignSystem.neutral600,
+                  color: p.textSecondary,
                   height: 1.6,
                 ),
               ),
               const SizedBox(height: DesignSystem.space5),
               Wrap(
-                spacing: DesignSystem.space4,
+                spacing: DesignSystem.space3,
                 runSpacing: DesignSystem.space3,
                 children: [
-                  _StatChip(label: l10n.pricingAdminStatTotalPlans, value: '$totalPlans'),
-                  _StatChip(label: l10n.pricingAdminStatActivePlans, value: '$activePlans'),
-                  _StatChip(label: l10n.pricingAdminStatHighestPrice, value: highestPrice),
+                  _StatChip(
+                    label: l10n.pricingAdminStatTotalPlans,
+                    value: '$totalPlans',
+                    palette: p,
+                  ),
+                  _StatChip(
+                    label: l10n.pricingAdminStatActivePlans,
+                    value: '$activePlans',
+                    palette: p,
+                  ),
+                  _StatChip(
+                    label: l10n.pricingAdminStatHighestPrice,
+                    value: highestPrice,
+                    palette: p,
+                  ),
                 ],
               ),
             ],
@@ -339,7 +391,7 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
     );
   }
 
-  Widget _buildFilterBar() {
+  Widget _buildFilterBar(_AdminPalette p) {
     final l10n = S.of(context);
     final filters = <String, String>{
       'all': l10n.pricingAdminFilterAll,
@@ -348,63 +400,64 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
     };
 
     return _buildPanel(
+      p: p,
+      padding: const EdgeInsets.all(DesignSystem.space3),
       child: Wrap(
         spacing: DesignSystem.space2,
         runSpacing: DesignSystem.space2,
         children: filters.entries.map((entry) {
           final isActive = _filter == entry.key;
-          return ChoiceChip(
-            label: Text(entry.value),
+          return _FilterPill(
+            label: entry.value,
             selected: isActive,
-            labelStyle: TextStyle(
-              fontSize: DesignSystem.textSm,
-              color: isActive ? Colors.white : DesignSystem.neutral600,
-              fontWeight: isActive
-                  ? DesignSystem.weightSemibold
-                  : DesignSystem.weightMedium,
-            ),
-            selectedColor: _pricingAdminAccent,
-            backgroundColor: const Color(0xFFF8FAFC),
-            side: BorderSide(
-              color: isActive ? _pricingAdminAccent : _pricingAdminPanelBorder,
-            ),
-            onSelected: (_) {
-              setState(() => _filter = entry.key);
-            },
+            palette: p,
+            onTap: () => setState(() => _filter = entry.key),
           );
         }).toList(growable: false),
       ),
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(_AdminPalette p) {
     final l10n = S.of(context);
 
     return _buildPanel(
+      p: p,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 64),
+        padding: const EdgeInsets.symmetric(vertical: 56),
         child: Column(
           children: [
-            const Icon(
-              Icons.sell_outlined,
-              color: _pricingAdminAccent,
-              size: 30,
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: p.accentSoft,
+                borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+              ),
+              child: Icon(
+                Icons.sell_outlined,
+                color: p.accent,
+                size: 28,
+              ),
             ),
             const SizedBox(height: DesignSystem.space4),
             Text(
               l10n.pricingAdminEmptyTitle,
-              style: const TextStyle(
+              textAlign: TextAlign.center,
+              style: TextStyle(
                 fontSize: DesignSystem.textLg,
                 fontWeight: DesignSystem.weightSemibold,
-                color: DesignSystem.neutral900,
+                color: p.textPrimary,
               ),
             ),
             const SizedBox(height: DesignSystem.space2),
             Text(
               l10n.pricingAdminEmptyHint,
-              style: const TextStyle(
+              textAlign: TextAlign.center,
+              style: TextStyle(
                 fontSize: DesignSystem.textSm,
-                color: DesignSystem.neutral600,
+                color: p.textSecondary,
+                height: 1.5,
               ),
             ),
           ],
@@ -413,154 +466,247 @@ class _PricingAdminPageState extends State<PricingAdminPage> {
     );
   }
 
-  Widget _buildConfigCard(
-    PricingConfig config,
-    BillingProvider billingProvider,
-  ) {
-    final accent = _planColor(config);
-    final l10n = S.of(context);
-
-    return _buildPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: DesignSystem.space2,
-                      runSpacing: DesignSystem.space2,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          config.displayName,
-                          style: const TextStyle(
-                            fontSize: DesignSystem.textLg,
-                            fontWeight: DesignSystem.weightSemibold,
-                            color: DesignSystem.neutral900,
-                          ),
-                        ),
-                        _Badge(
-                          label: config.planId,
-                          color: accent,
-                          background: accent.withValues(alpha: 0.10),
-                        ),
-                        _Badge(
-                          label: config.isActive
-                              ? l10n.pricingAdminStatusActive
-                              : l10n.pricingAdminStatusInactive,
-                          color: config.isActive
-                              ? DesignSystem.success
-                              : DesignSystem.neutral500,
-                          background: (config.isActive
-                                  ? DesignSystem.success
-                                  : DesignSystem.neutral500)
-                              .withValues(alpha: 0.10),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: DesignSystem.space2),
-                    Text(
-                      config.description,
-                      style: const TextStyle(
-                        fontSize: DesignSystem.textSm,
-                        color: DesignSystem.neutral600,
-                        height: 1.6,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: DesignSystem.space3),
-              FilledButton.tonalIcon(
-                onPressed: billingProvider.isUpdatingPricingConfig
-                    ? null
-                    : () => _showEditDialog(config),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: Text(l10n.edit),
-                style: FilledButton.styleFrom(
-                  foregroundColor: accent,
-                  backgroundColor: accent.withValues(alpha: 0.10),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: DesignSystem.space4),
-          Wrap(
-            spacing: DesignSystem.space4,
-            runSpacing: DesignSystem.space3,
-            children: [
-              _MetaItem(label: l10n.pricingAdminPriceLabel, value: _formatPrice(config.priceCny)),
-              _MetaItem(label: l10n.pricingAdminPeriodLabel, value: _formatPeriod(config)),
-              _MetaItem(label: l10n.pricingAdminServersLabel, value: _formatLimit(config.maxServers)),
-              _MetaItem(label: l10n.pricingAdminDevicesLabel, value: _formatLimit(config.maxDevices)),
-              _MetaItem(label: l10n.pricingAdminStorageLabel, value: _formatStorage(config.storageQuotaMb)),
-              _MetaItem(label: l10n.pricingAdminSortLabel, value: '${config.sortOrder}'),
-            ],
-          ),
-          const SizedBox(height: DesignSystem.space4),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(DesignSystem.space4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-              border: Border.all(color: _pricingAdminPanelBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.pricingAdminPaymentCopyTitle,
-                  style: const TextStyle(
-                    fontSize: DesignSystem.textSm,
-                    fontWeight: DesignSystem.weightSemibold,
-                    color: DesignSystem.neutral900,
-                  ),
-                ),
-                const SizedBox(height: DesignSystem.space2),
-                Text(
-                  l10n.pricingAdminPaymentSubject(config.subject),
-                  style: const TextStyle(
-                    fontSize: DesignSystem.textXs,
-                    color: DesignSystem.neutral700,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: DesignSystem.space1),
-                Text(
-                  l10n.pricingAdminPaymentBody(config.body),
-                  style: const TextStyle(
-                    fontSize: DesignSystem.textXs,
-                    color: DesignSystem.neutral700,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPanel({required Widget child, EdgeInsetsGeometry? padding}) {
+  Widget _buildPanel({
+    required _AdminPalette p,
+    required Widget child,
+    EdgeInsetsGeometry? padding,
+  }) {
     return Container(
       padding: padding ?? const EdgeInsets.all(DesignSystem.space5),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.panel,
         borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
-        border: Border.all(color: _pricingAdminPanelBorder),
-        boxShadow: DesignSystem.shadowMd,
+        border: Border.all(color: p.panelBorder),
+        boxShadow: p.isDark ? null : DesignSystem.shadowSm,
       ),
       child: child,
     );
   }
 }
+
+// ─── Config card with hover polish ──────────────────────────────────
+
+class _PricingConfigCard extends StatefulWidget {
+  const _PricingConfigCard({
+    required this.config,
+    required this.accent,
+    required this.palette,
+    required this.priceText,
+    required this.periodText,
+    required this.serversText,
+    required this.devicesText,
+    required this.storageText,
+    required this.isUpdating,
+    required this.onEdit,
+  });
+
+  final PricingConfig config;
+  final Color accent;
+  final _AdminPalette palette;
+  final String priceText;
+  final String periodText;
+  final String serversText;
+  final String devicesText;
+  final String storageText;
+  final bool isUpdating;
+  final VoidCallback onEdit;
+
+  @override
+  State<_PricingConfigCard> createState() => _PricingConfigCardState();
+}
+
+class _PricingConfigCardState extends State<_PricingConfigCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = S.of(context);
+    final p = widget.palette;
+    final config = widget.config;
+    final accent = widget.accent;
+    final statusColor = config.isActive ? p.success : p.textTertiary;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: DesignSystem.motion(context),
+        curve: DesignSystem.easeOutQuart,
+        padding: const EdgeInsets.all(DesignSystem.space5),
+        decoration: BoxDecoration(
+          color: p.panel,
+          borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
+          border: Border.all(
+            color: _hovered
+                ? accent.withValues(alpha: p.isDark ? 0.5 : 0.4)
+                : p.panelBorder,
+          ),
+          boxShadow: p.isDark ? null : DesignSystem.shadowSm,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.start,
+                spacing: DesignSystem.space3,
+                runSpacing: DesignSystem.space3,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: DesignSystem.space2,
+                          runSpacing: DesignSystem.space2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              config.displayName,
+                              style: TextStyle(
+                                fontSize: DesignSystem.textLg,
+                                fontWeight: DesignSystem.weightSemibold,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            _Badge(
+                              label: config.planId,
+                              color: accent,
+                              background: accent.withValues(
+                                alpha: p.isDark ? 0.16 : 0.11,
+                              ),
+                            ),
+                            _Badge(
+                              label: config.isActive
+                                  ? l10n.pricingAdminStatusActive
+                                  : l10n.pricingAdminStatusInactive,
+                              color: statusColor,
+                              background: statusColor.withValues(
+                                alpha: p.isDark ? 0.16 : 0.11,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: DesignSystem.space2),
+                        Text(
+                          config.description,
+                          style: TextStyle(
+                            fontSize: DesignSystem.textSm,
+                            color: p.textSecondary,
+                            height: 1.55,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: widget.isUpdating ? null : widget.onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: Text(l10n.edit),
+                    style: FilledButton.styleFrom(
+                      foregroundColor: accent,
+                      backgroundColor: accent.withValues(
+                        alpha: p.isDark ? 0.16 : 0.11,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: DesignSystem.space4,
+                        vertical: DesignSystem.space2 + 2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: DesignSystem.space4),
+            Wrap(
+              spacing: DesignSystem.space5,
+              runSpacing: DesignSystem.space3,
+              children: [
+                _MetaItem(
+                  label: l10n.pricingAdminPriceLabel,
+                  value: widget.priceText,
+                  palette: p,
+                  valueColor: accent,
+                ),
+                _MetaItem(
+                  label: l10n.pricingAdminPeriodLabel,
+                  value: widget.periodText,
+                  palette: p,
+                ),
+                _MetaItem(
+                  label: l10n.pricingAdminServersLabel,
+                  value: widget.serversText,
+                  palette: p,
+                ),
+                _MetaItem(
+                  label: l10n.pricingAdminDevicesLabel,
+                  value: widget.devicesText,
+                  palette: p,
+                ),
+                _MetaItem(
+                  label: l10n.pricingAdminStorageLabel,
+                  value: widget.storageText,
+                  palette: p,
+                ),
+                _MetaItem(
+                  label: l10n.pricingAdminSortLabel,
+                  value: '${config.sortOrder}',
+                  palette: p,
+                ),
+              ],
+            ),
+            const SizedBox(height: DesignSystem.space4),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(DesignSystem.space4),
+              decoration: BoxDecoration(
+                color: p.insetSurface,
+                borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+                border: Border.all(color: p.panelBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.pricingAdminPaymentCopyTitle,
+                    style: TextStyle(
+                      fontSize: DesignSystem.textSm,
+                      fontWeight: DesignSystem.weightSemibold,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: DesignSystem.space2),
+                  Text(
+                    l10n.pricingAdminPaymentSubject(config.subject),
+                    style: TextStyle(
+                      fontSize: DesignSystem.textXs,
+                      color: p.textSecondary,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: DesignSystem.space1),
+                  Text(
+                    l10n.pricingAdminPaymentBody(config.body),
+                    style: TextStyle(
+                      fontSize: DesignSystem.textXs,
+                      color: p.textSecondary,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Editor dialog ──────────────────────────────────────────────────
 
 class _PricingConfigEditorDialog extends StatefulWidget {
   const _PricingConfigEditorDialog({required this.config});
@@ -572,7 +718,8 @@ class _PricingConfigEditorDialog extends StatefulWidget {
       _PricingConfigEditorDialogState();
 }
 
-class _PricingConfigEditorDialogState extends State<_PricingConfigEditorDialog> {
+class _PricingConfigEditorDialogState
+    extends State<_PricingConfigEditorDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _displayNameController;
   late final TextEditingController _descriptionController;
@@ -605,7 +752,8 @@ class _PricingConfigEditorDialogState extends State<_PricingConfigEditorDialog> 
     );
     _maxServersController = TextEditingController(text: '${config.maxServers}');
     _maxDevicesController = TextEditingController(text: '${config.maxDevices}');
-    _storageController = TextEditingController(text: '${config.storageQuotaMb}');
+    _storageController =
+        TextEditingController(text: '${config.storageQuotaMb}');
     _sortOrderController = TextEditingController(text: '${config.sortOrder}');
     _billingPeriod = config.billingPeriod;
     _accountType = config.accountType;
@@ -669,134 +817,186 @@ class _PricingConfigEditorDialogState extends State<_PricingConfigEditorDialog> 
   @override
   Widget build(BuildContext context) {
     final l10n = S.of(context);
+    final p = _AdminPalette.of(context);
+    final isNarrow = MediaQuery.sizeOf(context).width < 520;
 
     return AlertDialog(
-      title: Text(l10n.pricingAdminEditPlanTitle(widget.config.planId)),
-      content: SizedBox(
-        width: 560,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildTextField(
-                  controller: _displayNameController,
-                  label: l10n.pricingAdminFieldDisplayName,
-                ),
-                _buildTextField(
-                  controller: _descriptionController,
-                  label: l10n.pricingAdminFieldDescription,
-                  maxLines: 3,
-                ),
-                _buildTextField(
-                  controller: _priceController,
-                  label: l10n.pricingAdminFieldPriceCny,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  validator: (value) {
-                    final parsed = double.tryParse((value ?? '').trim());
-                    if (parsed == null || parsed < 0) {
-                      return l10n.pricingAdminInvalidPrice;
-                    }
-                    return null;
-                  },
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildDropdown<String>(
-                        label: l10n.pricingAdminFieldBillingPeriod,
-                        initialValue: _billingPeriod,
-                        items: const ['month', 'year', 'lifetime', 'one_time'],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _billingPeriod = value);
-                          }
-                        },
-                      ),
+      backgroundColor: p.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+        side: BorderSide(color: p.panelBorder),
+      ),
+      title: Text(
+        l10n.pricingAdminEditPlanTitle(widget.config.planId),
+        style: TextStyle(
+          color: p.textPrimary,
+          fontWeight: DesignSystem.weightSemibold,
+        ),
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: SizedBox(
+          width: double.maxFinite,
+          child: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildTextField(
+                    controller: _displayNameController,
+                    label: l10n.pricingAdminFieldDisplayName,
+                  ),
+                  _buildTextField(
+                    controller: _descriptionController,
+                    label: l10n.pricingAdminFieldDescription,
+                    maxLines: 3,
+                  ),
+                  _buildTextField(
+                    controller: _priceController,
+                    label: l10n.pricingAdminFieldPriceCny,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    validator: (value) {
+                      final parsed = double.tryParse((value ?? '').trim());
+                      if (parsed == null || parsed < 0) {
+                        return l10n.pricingAdminInvalidPrice;
+                      }
+                      return null;
+                    },
+                  ),
+                  if (isNarrow) ...[
+                    _buildDropdown<String>(
+                      label: l10n.pricingAdminFieldBillingPeriod,
+                      initialValue: _billingPeriod,
+                      items: const ['month', 'year', 'lifetime', 'one_time'],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => _billingPeriod = value);
+                        }
+                      },
                     ),
-                    const SizedBox(width: DesignSystem.space3),
-                    Expanded(
-                      child: _buildDropdown<String>(
-                        label: l10n.pricingAdminFieldAccountType,
-                        initialValue: _accountType,
-                        items: const ['pro', 'lifetime', 'free'],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _accountType = value);
-                          }
-                        },
-                      ),
+                    const SizedBox(height: DesignSystem.space3),
+                    _buildDropdown<String>(
+                      label: l10n.pricingAdminFieldAccountType,
+                      initialValue: _accountType,
+                      items: const ['pro', 'lifetime', 'free'],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => _accountType = value);
+                        }
+                      },
                     ),
-                  ],
-                ),
-                const SizedBox(height: DesignSystem.space3),
-                _buildDropdown<String>(
-                  label: l10n.pricingAdminFieldSubscriptionType,
-                  initialValue: _subscriptionType,
-                  items: const ['subscription', 'one_time'],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _subscriptionType = value);
-                    }
-                  },
-                ),
-                _buildTextField(
-                  controller: _durationController,
-                  label: l10n.pricingAdminFieldDurationDaysOptional,
-                  keyboardType: TextInputType.number,
-                  validator: (value) {
-                    final trimmed = (value ?? '').trim();
-                    if (trimmed.isEmpty) return null;
-                    if (int.tryParse(trimmed) == null) {
-                      return l10n.pricingAdminInvalidInteger;
-                    }
-                    return null;
-                  },
-                ),
-                _buildTextField(
-                  controller: _maxServersController,
-                  label: l10n.pricingAdminFieldMaxServers,
-                  keyboardType: TextInputType.number,
-                  validator: _validateLimitInt,
-                ),
-                _buildTextField(
-                  controller: _maxDevicesController,
-                  label: l10n.pricingAdminFieldMaxDevices,
-                  keyboardType: TextInputType.number,
-                  validator: _validateLimitInt,
-                ),
-                _buildTextField(
-                  controller: _storageController,
-                  label: l10n.pricingAdminFieldStorageQuotaMb,
-                  keyboardType: TextInputType.number,
-                  validator: _validateRequiredInt,
-                ),
-                _buildTextField(
-                  controller: _sortOrderController,
-                  label: l10n.pricingAdminFieldSortOrder,
-                  keyboardType: TextInputType.number,
-                  validator: _validateRequiredInt,
-                ),
-                _buildTextField(
-                  controller: _subjectController,
-                  label: l10n.pricingAdminFieldPaymentSubject,
-                ),
-                _buildTextField(
-                  controller: _bodyController,
-                  label: l10n.pricingAdminFieldPaymentBody,
-                  maxLines: 3,
-                ),
-                const SizedBox(height: DesignSystem.space2),
-                SwitchListTile.adaptive(
-                  value: _isActive,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.pricingAdminEnablePlan),
-                  subtitle: Text(l10n.pricingAdminEnablePlanHint),
-                  onChanged: (value) => setState(() => _isActive = value),
-                ),
-              ],
+                  ] else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildDropdown<String>(
+                            label: l10n.pricingAdminFieldBillingPeriod,
+                            initialValue: _billingPeriod,
+                            items: const [
+                              'month',
+                              'year',
+                              'lifetime',
+                              'one_time',
+                            ],
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() => _billingPeriod = value);
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: DesignSystem.space3),
+                        Expanded(
+                          child: _buildDropdown<String>(
+                            label: l10n.pricingAdminFieldAccountType,
+                            initialValue: _accountType,
+                            items: const ['pro', 'lifetime', 'free'],
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() => _accountType = value);
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: DesignSystem.space3),
+                  _buildDropdown<String>(
+                    label: l10n.pricingAdminFieldSubscriptionType,
+                    initialValue: _subscriptionType,
+                    items: const ['subscription', 'one_time'],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _subscriptionType = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: DesignSystem.space3),
+                  _buildTextField(
+                    controller: _durationController,
+                    label: l10n.pricingAdminFieldDurationDaysOptional,
+                    keyboardType: TextInputType.number,
+                    validator: (value) {
+                      final trimmed = (value ?? '').trim();
+                      if (trimmed.isEmpty) return null;
+                      if (int.tryParse(trimmed) == null) {
+                        return l10n.pricingAdminInvalidInteger;
+                      }
+                      return null;
+                    },
+                  ),
+                  _buildTextField(
+                    controller: _maxServersController,
+                    label: l10n.pricingAdminFieldMaxServers,
+                    keyboardType: TextInputType.number,
+                    validator: _validateLimitInt,
+                  ),
+                  _buildTextField(
+                    controller: _maxDevicesController,
+                    label: l10n.pricingAdminFieldMaxDevices,
+                    keyboardType: TextInputType.number,
+                    validator: _validateLimitInt,
+                  ),
+                  _buildTextField(
+                    controller: _storageController,
+                    label: l10n.pricingAdminFieldStorageQuotaMb,
+                    keyboardType: TextInputType.number,
+                    validator: _validateRequiredInt,
+                  ),
+                  _buildTextField(
+                    controller: _sortOrderController,
+                    label: l10n.pricingAdminFieldSortOrder,
+                    keyboardType: TextInputType.number,
+                    validator: _validateRequiredInt,
+                  ),
+                  _buildTextField(
+                    controller: _subjectController,
+                    label: l10n.pricingAdminFieldPaymentSubject,
+                  ),
+                  _buildTextField(
+                    controller: _bodyController,
+                    label: l10n.pricingAdminFieldPaymentBody,
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: DesignSystem.space2),
+                  SwitchListTile.adaptive(
+                    value: _isActive,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      l10n.pricingAdminEnablePlan,
+                      style: TextStyle(color: p.textPrimary),
+                    ),
+                    subtitle: Text(
+                      l10n.pricingAdminEnablePlanHint,
+                      style: TextStyle(color: p.textSecondary),
+                    ),
+                    onChanged: (value) => setState(() => _isActive = value),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -804,15 +1004,18 @@ class _PricingConfigEditorDialogState extends State<_PricingConfigEditorDialog> 
       actions: [
         TextButton(
           onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
+          child: Text(l10n.cancel, style: TextStyle(color: p.textSecondary)),
         ),
         FilledButton(
           onPressed: _isSaving ? null : _save,
           child: _isSaving
-              ? const SizedBox(
+              ? SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: p.onAccent,
+                  ),
                 )
               : Text(l10n.save),
         ),
@@ -842,7 +1045,6 @@ class _PricingConfigEditorDialogState extends State<_PricingConfigEditorDialog> 
         maxLines: maxLines,
         decoration: InputDecoration(
           labelText: label,
-          border: const OutlineInputBorder(),
           alignLabelWithHint: maxLines > 1,
         ),
       ),
@@ -857,18 +1059,16 @@ class _PricingConfigEditorDialogState extends State<_PricingConfigEditorDialog> 
   }) {
     final normalizedItems = _normalizedDropdownItems(items);
     final normalizedInitialValue = _normalizeDropdownValue(initialValue);
-    final effectiveInitialValue = normalizedItems.contains(normalizedInitialValue)
-        ? normalizedInitialValue
-        : normalizedItems.isNotEmpty
-        ? normalizedItems.first
-        : null;
+    final effectiveInitialValue =
+        normalizedItems.contains(normalizedInitialValue)
+            ? normalizedInitialValue
+            : normalizedItems.isNotEmpty
+                ? normalizedItems.first
+                : null;
 
     return DropdownButtonFormField<T>(
       initialValue: effectiveInitialValue,
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-      ),
+      decoration: InputDecoration(labelText: label),
       items: normalizedItems
           .map(
             (item) => DropdownMenuItem<T>(
@@ -960,41 +1160,286 @@ class _PricingConfigEditorDialogState extends State<_PricingConfigEditorDialog> 
   }
 }
 
+// ─── Shared palette & small components ──────────────────────────────
+
+class _AdminPalette {
+  const _AdminPalette({
+    required this.isDark,
+    required this.canvas,
+    required this.panel,
+    required this.insetSurface,
+    required this.panelBorder,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.textTertiary,
+    required this.accent,
+    required this.onAccent,
+    required this.accentSoft,
+    required this.goldAccent,
+    required this.goldSoft,
+    required this.success,
+  });
+
+  final bool isDark;
+  final Color canvas;
+  final Color panel;
+  final Color insetSurface;
+  final Color panelBorder;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color textTertiary;
+  final Color accent;
+  final Color onAccent;
+  final Color accentSoft;
+  final Color goldAccent;
+  final Color goldSoft;
+  final Color success;
+
+  factory _AdminPalette.of(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final panel = theme.cardTheme.color ?? scheme.surfaceContainerHighest;
+
+    final cardShape = theme.cardTheme.shape;
+    final themeSide = cardShape is RoundedRectangleBorder &&
+            cardShape.side != BorderSide.none
+        ? cardShape.side
+        : null;
+
+    final panelBorder = themeSide?.color ??
+        scheme.outlineVariant.withValues(alpha: isDark ? 0.7 : 0.55);
+
+    final insetSurface = isDark
+        ? Color.alphaBlend(Colors.white.withValues(alpha: 0.04), panel)
+        : Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.03), panel);
+
+    return _AdminPalette(
+      isDark: isDark,
+      canvas: scheme.surface,
+      panel: panel,
+      insetSurface: insetSurface,
+      panelBorder: panelBorder,
+      textPrimary: scheme.onSurface,
+      textSecondary: scheme.onSurfaceVariant,
+      textTertiary: scheme.onSurface.withValues(alpha: 0.48),
+      accent: scheme.primary,
+      onAccent: scheme.onPrimary,
+      accentSoft: scheme.primary.withValues(alpha: isDark ? 0.16 : 0.11),
+      goldAccent: isDark ? DesignSystem.accent400 : DesignSystem.accent700,
+      goldSoft: DesignSystem.accent500.withValues(alpha: isDark ? 0.16 : 0.13),
+      success: isDark ? const Color(0xFF34D399) : DesignSystem.success,
+    );
+  }
+}
+
+class _AdminActionIconButton extends StatefulWidget {
+  const _AdminActionIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.palette,
+    required this.onPressed,
+    this.isLoading = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final _AdminPalette palette;
+  final VoidCallback? onPressed;
+  final bool isLoading;
+
+  @override
+  State<_AdminActionIconButton> createState() => _AdminActionIconButtonState();
+}
+
+class _AdminActionIconButtonState extends State<_AdminActionIconButton> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    return Tooltip(
+      message: widget.tooltip,
+      child: FocusableActionDetector(
+        mouseCursor: widget.onPressed != null
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onPressed?.call();
+              return null;
+            },
+          ),
+        },
+        child: AnimatedContainer(
+          duration: DesignSystem.motion(context),
+          curve: DesignSystem.easeOutQuart,
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: _hovered
+                ? Color.alphaBlend(p.accent.withValues(alpha: 0.08), p.panel)
+                : p.panel,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: _focused
+                  ? p.accent
+                  : _hovered
+                      ? p.accent.withValues(alpha: 0.45)
+                      : p.panelBorder,
+              width: _focused ? 1.5 : 1,
+            ),
+            boxShadow: p.isDark ? null : DesignSystem.shadowSm,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: widget.onPressed,
+              child: Center(
+                child: widget.isLoading
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: p.accent,
+                        ),
+                      )
+                    : Icon(widget.icon, size: 18, color: p.accent),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatefulWidget {
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final _AdminPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  State<_FilterPill> createState() => _FilterPillState();
+}
+
+class _FilterPillState extends State<_FilterPill> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: DesignSystem.motion(context),
+            curve: DesignSystem.easeOutQuart,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: widget.selected
+                  ? p.accent
+                  : (_hovered ? p.insetSurface : Colors.transparent),
+              borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+              border: Border.all(
+                color: _focused || widget.selected
+                    ? p.accent
+                    : p.panelBorder,
+                width: _focused ? 1.5 : 1,
+              ),
+            ),
+            child: Text(
+              widget.label,
+              style: TextStyle(
+                fontSize: DesignSystem.textSm,
+                fontWeight: widget.selected
+                    ? DesignSystem.weightSemibold
+                    : DesignSystem.weightMedium,
+                color: widget.selected ? p.onAccent : p.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _StatChip extends StatelessWidget {
-  const _StatChip({required this.label, required this.value});
+  const _StatChip({
+    required this.label,
+    required this.value,
+    required this.palette,
+  });
 
   final String label;
   final String value;
+  final _AdminPalette palette;
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      constraints: const BoxConstraints(minWidth: 120),
       padding: const EdgeInsets.symmetric(
         horizontal: DesignSystem.space4,
         vertical: DesignSystem.space3,
       ),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.72),
+        color: palette.isDark
+            ? Colors.white.withValues(alpha: 0.05)
+            : palette.panel.withValues(alpha: 0.9),
         borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
+        border: Border.all(color: palette.panelBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: DesignSystem.textXs,
-              color: DesignSystem.neutral500,
+              color: palette.textTertiary,
             ),
           ),
           const SizedBox(height: DesignSystem.space1),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: DesignSystem.textLg,
               fontWeight: DesignSystem.weightSemibold,
-              color: DesignSystem.neutral900,
+              color: palette.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -1018,7 +1463,7 @@ class _Badge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: DesignSystem.space3,
+        horizontal: DesignSystem.space2 + 2,
         vertical: DesignSystem.space1,
       ),
       decoration: BoxDecoration(
@@ -1038,33 +1483,44 @@ class _Badge extends StatelessWidget {
 }
 
 class _MetaItem extends StatelessWidget {
-  const _MetaItem({required this.label, required this.value});
+  const _MetaItem({
+    required this.label,
+    required this.value,
+    required this.palette,
+    this.valueColor,
+  });
 
   final String label;
   final String value;
+  final _AdminPalette palette;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: DesignSystem.textXs,
-            color: DesignSystem.neutral500,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 84),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: DesignSystem.textXs,
+              color: palette.textTertiary,
+            ),
           ),
-        ),
-        const SizedBox(height: DesignSystem.space1),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: DesignSystem.textSm,
-            fontWeight: DesignSystem.weightSemibold,
-            color: DesignSystem.neutral900,
+          const SizedBox(height: DesignSystem.space1),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: DesignSystem.textSm,
+              fontWeight: DesignSystem.weightSemibold,
+              color: valueColor ?? palette.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -1,14 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
+
 import '../theme/design_system.dart';
 
-const Color _bovaButtonAccent = DesignSystem.brandPrimary;
-
-/// BovaPlayer 按钮组件
-///
-/// 提供三种样式：
-/// - primary: 主要操作（填充背景）
-/// - secondary: 次要操作（描边）
-/// - ghost: 幽灵按钮（无边框）
 class BovaButton extends StatefulWidget {
   final String text;
   final VoidCallback? onPressed;
@@ -33,162 +27,75 @@ class BovaButton extends StatefulWidget {
   State<BovaButton> createState() => _BovaButtonState();
 }
 
-class _BovaButtonState extends State<BovaButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: DesignSystem.durationFast,
-      vsync: this,
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
-      CurvedAnimation(parent: _controller, curve: DesignSystem.easeOutQuart),
-    );
-  }
+class _BovaButtonState extends State<BovaButton> {
+  final _states = WidgetStatesController();
 
   @override
   void dispose() {
-    _controller.dispose();
+    _states.dispose();
     super.dispose();
-  }
-
-  void _handleTapDown(TapDownDetails details) {
-    if (widget.onPressed != null && !widget.isLoading) {
-      _controller.forward();
-    }
-  }
-
-  void _handleTapUp(TapUpDetails details) {
-    _controller.reverse();
-  }
-
-  void _handleTapCancel() {
-    _controller.reverse();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDisabled = widget.onPressed == null || widget.isLoading;
-
-    // 尺寸配置
-    final double height;
-    final double horizontalPadding;
-    final double fontSize;
-    final double iconSize;
-
-    switch (widget.size) {
-      case BovaButtonSize.small:
-        height = 36;
-        horizontalPadding = DesignSystem.space4;
-        fontSize = DesignSystem.textSm;
-        iconSize = 16;
-        break;
-      case BovaButtonSize.medium:
-        height = 44;
-        horizontalPadding = DesignSystem.space6;
-        fontSize = DesignSystem.textBase;
-        iconSize = 18;
-        break;
-      case BovaButtonSize.large:
-        height = 52;
-        horizontalPadding = DesignSystem.space8;
-        fontSize = DesignSystem.textLg;
-        iconSize = 20;
-        break;
-    }
-
-    // 样式配置
-    final Color backgroundColor;
-    final Color foregroundColor;
-    final Color? borderColor;
-
-    switch (widget.style) {
-      case BovaButtonStyle.primary:
-        backgroundColor =
-            isDisabled ? DesignSystem.neutral200 : _bovaButtonAccent;
-        foregroundColor = isDisabled ? DesignSystem.neutral400 : Colors.white;
-        borderColor = null;
-        break;
-      case BovaButtonStyle.secondary:
-        backgroundColor = Colors.white;
-        foregroundColor =
-            isDisabled ? DesignSystem.neutral400 : DesignSystem.neutral900;
-        borderColor =
-            isDisabled ? DesignSystem.neutral200 : DesignSystem.neutral300;
-        break;
-      case BovaButtonStyle.ghost:
-        backgroundColor = Colors.transparent;
-        foregroundColor =
-            isDisabled ? DesignSystem.neutral400 : DesignSystem.neutral700;
-        borderColor = null;
-        break;
-    }
-
-    return ScaleTransition(
-      scale: _scaleAnimation,
-      child: GestureDetector(
-        onTapDown: _handleTapDown,
-        onTapUp: _handleTapUp,
-        onTapCancel: _handleTapCancel,
-        onTap: isDisabled ? null : widget.onPressed,
-        child: Container(
-          height: height,
-          width: widget.isFullWidth ? double.infinity : null,
-          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
-            border: borderColor != null
-                ? Border.all(color: borderColor, width: 1.2)
-                : null,
-            boxShadow: widget.style == BovaButtonStyle.primary && !isDisabled
-                ? [
-                    BoxShadow(
-                      color: _bovaButtonAccent.withValues(alpha: 0.24),
-                      blurRadius: 18,
-                      offset: const Offset(0, 10),
-                    ),
-                  ]
-                : null,
+    final scheme = Theme.of(context).colorScheme;
+    final (height, padding, fontSize) = switch (widget.size) {
+      BovaButtonSize.small => (36.0, 14.0, 13.0),
+      BovaButtonSize.medium => (44.0, 20.0, 15.0),
+      BovaButtonSize.large => (50.0, 24.0, 17.0),
+    };
+    final (background, foreground) = switch (widget.style) {
+      BovaButtonStyle.primary => (scheme.primary, scheme.onPrimary),
+      BovaButtonStyle.secondary => (
+          scheme.onSurface.withValues(alpha: 0.08),
+          scheme.onSurface,
+        ),
+      BovaButtonStyle.ghost => (Colors.transparent, scheme.primary),
+    };
+    return ValueListenableBuilder(
+      valueListenable: _states,
+      builder: (context, states, child) => AnimatedScale(
+        duration: DesignSystem.motion(context),
+        curve: Curves.easeOutCubic,
+        scale: states.contains(WidgetState.pressed) ? 0.975 : 1,
+        child: child,
+      ),
+      child: SizedBox(
+        width: widget.isFullWidth ? double.infinity : null,
+        child: FilledButton(
+          statesController: _states,
+          onPressed: widget.isLoading ? null : widget.onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: background,
+            foregroundColor: foreground,
+            disabledBackgroundColor: widget.isLoading ? background : null,
+            disabledForegroundColor: widget.isLoading ? foreground : null,
+            minimumSize: Size(0, height),
+            visualDensity: VisualDensity.standard,
+            padding: EdgeInsets.symmetric(horizontal: padding, vertical: 8),
+            textStyle: DesignSystem.buttonText(FontWeight.w600)
+                .copyWith(fontSize: fontSize),
+            shape: RoundedRectangleBorder(
+              borderRadius:
+                  BorderRadius.circular(widget.isFullWidth ? 14 : height / 2),
+            ),
           ),
           child: Row(
-            mainAxisSize:
-                widget.isFullWidth ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (widget.isLoading)
-                SizedBox(
-                  width: iconSize,
-                  height: iconSize,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(foregroundColor),
-                  ),
-                )
-              else if (widget.icon != null) ...[
-                Icon(
-                  widget.icon,
-                  size: iconSize,
-                  color: foregroundColor,
-                ),
-                const SizedBox(width: DesignSystem.space2),
+              if (widget.isLoading || widget.icon != null) ...[
+                if (widget.isLoading)
+                  CupertinoActivityIndicator(color: foreground, radius: 9)
+                else
+                  Icon(widget.icon, size: fontSize + 3),
+                const SizedBox(width: 8),
               ],
               Flexible(
-                child: Text(
-                  widget.text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: fontSize,
-                    fontWeight: DesignSystem.weightSemibold,
-                    color: foregroundColor,
-                  ),
-                ),
+                child: Text(widget.text,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis),
               ),
             ],
           ),
@@ -198,14 +105,6 @@ class _BovaButtonState extends State<BovaButton>
   }
 }
 
-enum BovaButtonStyle {
-  primary,
-  secondary,
-  ghost,
-}
+enum BovaButtonStyle { primary, secondary, ghost }
 
-enum BovaButtonSize {
-  small,
-  medium,
-  large,
-}
+enum BovaButtonSize { small, medium, large }

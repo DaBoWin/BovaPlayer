@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart'
+    show CupertinoIcons, CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,14 +25,13 @@ import '../../features/discover/services/discover_follow_series_service.dart';
 import '../../features/discover/services/discover_library_resolver_service.dart';
 import '../../features/discover/services/tmdb_service.dart';
 import '../../features/settings/pages/settings_page.dart';
+import '../../features/settings/widgets/tmdb_credential_settings.dart';
 import '../../services/emby_quick_play_service.dart';
 import '../../emby_page.dart' hide AppTheme;
 import '../../features/media_library/models/media_source.dart';
 import '../../media_library_page.dart';
 import '../../player_screen.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../providers/theme_provider.dart';
-import '../theme/app_theme.dart';
 import '../theme/bova_icons.dart';
 import '../theme/design_system.dart';
 import 'bova_bottom_nav.dart';
@@ -45,6 +47,8 @@ enum _AppSection {
   account,
 }
 
+enum _DiscoverPanel { search, bookmarks }
+
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
 
@@ -58,12 +62,6 @@ class _MainNavigationState extends State<MainNavigation> {
   final GlobalKey<NavigatorState> _libraryNavigatorKey =
       GlobalKey<NavigatorState>();
   final GlobalKey<NavigatorState> _accountNavigatorKey =
-      GlobalKey<NavigatorState>();
-  final GlobalKey<NavigatorState> _discoverNavigatorKey =
-      GlobalKey<NavigatorState>();
-  final GlobalKey<NavigatorState> _moviesNavigatorKey =
-      GlobalKey<NavigatorState>();
-  final GlobalKey<NavigatorState> _showsNavigatorKey =
       GlobalKey<NavigatorState>();
   final DiscoverLibraryResolverService _discoverLibraryResolver =
       DiscoverLibraryResolverService();
@@ -87,31 +85,27 @@ class _MainNavigationState extends State<MainNavigation> {
       ValueNotifier<Map<String, DiscoverFollowSeriesState>>(const {});
 
   _AppSection _currentSection = _AppSection.discover;
+  _AppSection _lastDiscoverSection = _AppSection.discover;
   final Set<_AppSection> _visitedSections = <_AppSection>{_AppSection.discover};
   bool _isSidebarExpanded = true;
   bool _showSettings = false;
   int _settingsInitialTab = 0;
-  int _settingsOpenNonce = 0;
   String? _localAvatarPath;
-  String? _desktopOverlayTitle;
-  IconData? _desktopOverlayIcon;
+  _DiscoverPanel? _panel;
+
+  bool get _inDiscover => _mobileIndex == 0;
 
   @override
   void initState() {
     super.initState();
     _loadLocalAvatar();
     _loadDiscoverBookmarks();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final authProvider =
-          Provider.of<auth_provider.AuthProvider>(context, listen: false);
-      authProvider.addListener(_onAuthStateChanged);
-    });
   }
 
   Future<void> _loadLocalAvatar() async {
     final prefs = await SharedPreferences.getInstance();
     final path = prefs.getString('local_avatar_path');
-    if (path != null && File(path).existsSync()) {
+    if (mounted && path != null && File(path).existsSync()) {
       setState(() => _localAvatarPath = path);
     }
   }
@@ -136,22 +130,11 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   void dispose() {
-    final authProvider =
-        Provider.of<auth_provider.AuthProvider>(context, listen: false);
-    authProvider.removeListener(_onAuthStateChanged);
     _discoverLibraryResolver.dispose();
     _discoverFollowSeriesService.dispose();
     _discoverBookmarksNotifier.dispose();
     _discoverFollowStatesNotifier.dispose();
     super.dispose();
-  }
-
-  void _onAuthStateChanged() {
-    final authProvider =
-        Provider.of<auth_provider.AuthProvider>(context, listen: false);
-    if (!authProvider.isAuthenticated) {
-      debugPrint('[MainNavigation] 检测到登出，AuthWrapper 将显示登录页');
-    }
   }
 
   Future<bool> _showExitConfirmDialog() async {
@@ -199,7 +182,7 @@ class _MainNavigationState extends State<MainNavigation> {
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
               backgroundColor: scheme.error,
-              foregroundColor: Colors.white,
+              foregroundColor: scheme.onError,
             ),
             child: Text(l.accountLogoutButton),
           ),
@@ -221,9 +204,9 @@ class _MainNavigationState extends State<MainNavigation> {
 
   void _openSettingsTab(int tabIndex) {
     if (DesignSystem.isDesktop(context)) {
+      if (_showSettings) return;
       setState(() {
         _settingsInitialTab = tabIndex;
-        _settingsOpenNonce++;
         _showSettings = true;
       });
     } else {
@@ -235,13 +218,50 @@ class _MainNavigationState extends State<MainNavigation> {
     }
   }
 
+  // First-run setup opens the same editor as Settings, without making the
+  // user scroll past the appearance, language and content-source sections.
+  Future<void> _configureTmdb() async {
+    final editor = _TmdbSetupForm(
+      userId: context.read<auth_provider.AuthProvider>().user?.id,
+    );
+    if (DesignSystem.isDesktop(context)) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => Dialog(
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: editor,
+        ),
+      );
+    } else {
+      await showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        builder: (context) => Padding(
+          padding:
+              EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          child: SafeArea(top: false, child: editor),
+        ),
+      );
+    }
+  }
+
   void _showWorkspaceSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
+    final scheme = Theme.of(context).colorScheme;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(
+          message,
+          style: TextStyle(
+            color: isError ? scheme.onError : scheme.onInverseSurface,
+          ),
+        ),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isError ? DesignSystem.error : const Color(0xFF111827),
+        backgroundColor: isError ? scheme.error : scheme.inverseSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
         ),
@@ -273,7 +293,7 @@ class _MainNavigationState extends State<MainNavigation> {
     );
 
     if (DesignSystem.isDesktop(context)) {
-      setState(() => _currentSection = _AppSection.library);
+      _selectSection(_AppSection.library);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final navigator = _libraryNavigatorKey.currentState;
         if (navigator == null) return;
@@ -500,91 +520,39 @@ class _MainNavigationState extends State<MainNavigation> {
     }
   }
 
-  GlobalKey<NavigatorState>? _currentDiscoverNavigatorKey() {
-    switch (_currentSection) {
-      case _AppSection.discover:
-        return _discoverNavigatorKey;
-      case _AppSection.movies:
-        return _moviesNavigatorKey;
-      case _AppSection.shows:
-        return _showsNavigatorKey;
-      case _AppSection.player:
-      case _AppSection.library:
-      case _AppSection.account:
-        return null;
+  bool get _canGoBack =>
+      _showSettings ||
+      _panel != null ||
+      (_currentSection == _AppSection.account &&
+          (_accountNavigatorKey.currentState?.canPop() ?? false));
+
+  void _handleTopBarBack() {
+    if (_showSettings) {
+      setState(() => _showSettings = false);
+    } else if (_panel != null) {
+      setState(() => _panel = null);
+    } else if (_currentSection == _AppSection.account) {
+      _accountNavigatorKey.currentState?.maybePop();
     }
   }
 
-  GlobalKey<NavigatorState>? _currentEmbeddedNavigatorKey() {
-    switch (_currentSection) {
-      case _AppSection.discover:
-        return _discoverNavigatorKey;
-      case _AppSection.movies:
-        return _moviesNavigatorKey;
-      case _AppSection.shows:
-        return _showsNavigatorKey;
-      case _AppSection.library:
-        return _libraryNavigatorKey;
-      case _AppSection.account:
-        return _accountNavigatorKey;
-      case _AppSection.player:
-        return null;
-    }
-  }
+  void _openDiscoverSearch() => _openPanel(_DiscoverPanel.search);
+  void _openDiscoverBookmarks() => _openPanel(_DiscoverPanel.bookmarks);
 
-  bool _shouldShowTopBarBackButton() {
-    if (!DesignSystem.isDesktop(context)) return false;
-    return _currentEmbeddedNavigatorKey()?.currentState?.canPop() ?? false;
-  }
-
-  Future<void> _handleTopBarBack() async {
-    final navigator = _currentEmbeddedNavigatorKey()?.currentState;
-    if (navigator == null) return;
-    await navigator.maybePop();
-    if (!mounted) return;
-    setState(() {
-      if (!(navigator.canPop())) {
-        _desktopOverlayTitle = null;
-        _desktopOverlayIcon = null;
-      }
-    });
-  }
-
-  Future<void> _openDiscoverWorkspacePage(
-    Widget page, {
-    String? desktopTitle,
-    IconData? desktopIcon,
-  }) async {
+  void _openPanel(_DiscoverPanel panel) {
     if (DesignSystem.isDesktop(context)) {
-      final navigator = _currentDiscoverNavigatorKey()?.currentState;
-      if (navigator != null) {
-        if (mounted) {
-          setState(() {
-            _desktopOverlayTitle = desktopTitle;
-            _desktopOverlayIcon = desktopIcon;
-          });
-        }
-        await navigator.push(MaterialPageRoute(builder: (_) => page));
-        if (!mounted) return;
-        setState(() {
-          if (!navigator.canPop()) {
-            _desktopOverlayTitle = null;
-            _desktopOverlayIcon = null;
-          }
-        });
-        return;
-      }
+      if (_panel != panel) setState(() => _panel = panel);
+      return;
     }
-
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => page),
-    );
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => _buildPanel(panel, embedded: false),
+    ));
   }
 
-  Future<void> _openDiscoverSearch() async {
-    await _openDiscoverWorkspacePage(
-      DiscoverSearchPage(
-        embedded: DesignSystem.isDesktop(context),
+  Widget _buildPanel(_DiscoverPanel panel, {required bool embedded}) {
+    if (panel == _DiscoverPanel.search) {
+      return DiscoverSearchPage(
+        embedded: embedded,
         tmdbService: _tmdbService,
         onExploreItem: _handleDiscoverExplore,
         resolveLibraryMatches: _resolveDiscoverMatches,
@@ -592,30 +560,21 @@ class _MainNavigationState extends State<MainNavigation> {
         onToggleBookmark: _toggleDiscoverBookmark,
         isBookmarked: _isBookmarked,
         bookmarkListenable: _discoverBookmarksNotifier,
-        onOpenSettings: _openSettings,
-      ),
-      desktopTitle: 'Search',
-      desktopIcon: BovaIcons.searchOutline,
-    );
-  }
-
-  Future<void> _openDiscoverBookmarks() async {
-    await _openDiscoverWorkspacePage(
-      DiscoverBookmarksPage(
-        embedded: DesignSystem.isDesktop(context),
-        bookmarksListenable: _discoverBookmarksNotifier,
-        followStatesListenable: _discoverFollowStatesNotifier,
-        imageBuilder: _tmdbService.imageUrl,
-        onExploreItem: _handleDiscoverExplore,
-        resolveLibraryMatches: _resolveDiscoverMatches,
-        onQuickPlayMatch: _handleDiscoverQuickPlay,
-        onToggleBookmark: _toggleDiscoverBookmark,
-        onToggleFollowSeries: _toggleDiscoverFollowSeries,
-        canFollowItem: _canFollowItem,
-        isBookmarked: _isBookmarked,
-      ),
-      desktopTitle: 'Bookmarks',
-      desktopIcon: BovaIcons.bookmarkOutline,
+        onOpenSettings: _configureTmdb,
+      );
+    }
+    return DiscoverBookmarksPage(
+      embedded: embedded,
+      bookmarksListenable: _discoverBookmarksNotifier,
+      followStatesListenable: _discoverFollowStatesNotifier,
+      imageBuilder: _tmdbService.imageUrl,
+      onExploreItem: _handleDiscoverExplore,
+      resolveLibraryMatches: _resolveDiscoverMatches,
+      onQuickPlayMatch: _handleDiscoverQuickPlay,
+      onToggleBookmark: _toggleDiscoverBookmark,
+      onToggleFollowSeries: _toggleDiscoverFollowSeries,
+      canFollowItem: _canFollowItem,
+      isBookmarked: _isBookmarked,
     );
   }
 
@@ -635,6 +594,7 @@ class _MainNavigationState extends State<MainNavigation> {
       builder: (dialogContext) {
         final scheme = Theme.of(dialogContext).colorScheme;
         return AlertDialog(
+          scrollable: true,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
           ),
@@ -758,38 +718,26 @@ class _MainNavigationState extends State<MainNavigation> {
   void _selectSection(_AppSection section) {
     setState(() {
       _currentSection = section;
+      if (_inDiscover) {
+        _lastDiscoverSection = section;
+      }
       _visitedSections.add(section);
       _showSettings = false;
-      _desktopOverlayTitle = null;
-      _desktopOverlayIcon = null;
+      _panel = null;
     });
   }
 
-  Widget _buildAddButton(
-      {double size = 44, double iconSize = 21, double radius = 16}) {
+  Widget _buildAddButton() {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final btnBg = isDark ? scheme.surfaceContainerHighest : Colors.white;
-    final btnBorder = isDark
-        ? scheme.outline.withValues(alpha: 0.18)
-        : const Color(0xFFF0F1F4);
-
     return PopupMenuButton<String>(
       icon: Icon(
         BovaIcons.addOutline,
         color: scheme.primary,
-        size: iconSize,
+        size: 22,
       ),
-      style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.all(btnBg),
-        shape: WidgetStateProperty.all(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radius),
-            side: BorderSide(color: btnBorder),
-          ),
-        ),
-        fixedSize: WidgetStateProperty.all(Size(size, size)),
-        padding: WidgetStateProperty.all(EdgeInsets.zero),
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(44),
+        padding: EdgeInsets.zero,
       ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
@@ -846,9 +794,8 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   Widget _buildAvatar(auth_entities.User? user, {double size = 38}) {
-    final initial = user?.username?.substring(0, 1).toUpperCase() ??
-        user?.email.substring(0, 1).toUpperCase() ??
-        '?';
+    final initial =
+        _profileName(user).characters.firstOrNull?.toUpperCase() ?? '?';
 
     Color bgColor;
     switch (user?.accountType) {
@@ -891,9 +838,9 @@ class _MainNavigationState extends State<MainNavigation> {
         ),
         padding: const EdgeInsets.all(2),
         child: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
           ),
           child: avatarContent,
         ),
@@ -925,7 +872,7 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   DiscoverFeed get _discoverFeed {
-    switch (_currentSection) {
+    switch (_lastDiscoverSection) {
       case _AppSection.movies:
         return DiscoverFeed.movies;
       case _AppSection.shows:
@@ -939,8 +886,9 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   String _sectionTitle() {
-    if (_desktopOverlayTitle != null) return _desktopOverlayTitle!;
     final l = S.of(context);
+    if (_panel == _DiscoverPanel.search) return l.actionSearch;
+    if (_panel == _DiscoverPanel.bookmarks) return l.actionBookmarks;
     switch (_currentSection) {
       case _AppSection.discover:
       case _AppSection.movies:
@@ -956,7 +904,8 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   IconData _sectionIcon() {
-    if (_desktopOverlayIcon != null) return _desktopOverlayIcon!;
+    if (_panel == _DiscoverPanel.search) return BovaIcons.searchOutline;
+    if (_panel == _DiscoverPanel.bookmarks) return BovaIcons.bookmarkOutline;
     switch (_currentSection) {
       case _AppSection.discover:
       case _AppSection.movies:
@@ -975,7 +924,7 @@ class _MainNavigationState extends State<MainNavigation> {
     final raw = user?.username?.trim();
     if (raw != null && raw.isNotEmpty) return raw;
     final email = user?.email.trim();
-    if (email == null || email.isEmpty) return 'Guest';
+    if (email == null || email.isEmpty) return S.of(context).profileGuest;
     return email.split('@').first;
   }
 
@@ -1005,7 +954,7 @@ class _MainNavigationState extends State<MainNavigation> {
         isSelected: _currentSection == _AppSection.discover ||
             _currentSection == _AppSection.movies ||
             _currentSection == _AppSection.shows,
-        onTap: () => _selectSection(_AppSection.discover),
+        onTap: () => _selectSection(_lastDiscoverSection),
       ),
       DesktopSidebarDestination(
         label: l.navPlayer,
@@ -1033,30 +982,15 @@ class _MainNavigationState extends State<MainNavigation> {
 
   List<Widget> _buildTopActions() {
     final l = S.of(context);
-    if (_currentSection == _AppSection.library) {
-      return [
-        _TopActionButton(
-          icon: BovaIcons.refreshOutline,
-          onTap: () {
-            _discoverMatchFutureCache.clear();
-            _mediaLibraryKey.currentState?.refreshAndSync();
-          },
-          tooltip: l.actionRefreshSync,
-        ),
-        const SizedBox(width: 10),
-        _buildAddButton(),
-      ];
-    }
-
-    if (_currentSection == _AppSection.account) {
+    if (_panel != null || _currentSection == _AppSection.account) {
       return const [];
     }
 
     if (_currentSection == _AppSection.player) {
       return [
-        _TopActionButton(
+        WorkspaceIconButton(
           icon: BovaIcons.searchOutline,
-          onTap: _openDiscoverSearch,
+          onPressed: _openDiscoverSearch,
           tooltip: l.actionSearchMedia,
         ),
       ];
@@ -1065,15 +999,15 @@ class _MainNavigationState extends State<MainNavigation> {
     return [
       _buildHomeSourceSelector(),
       const SizedBox(width: 10),
-      _TopActionButton(
+      WorkspaceIconButton(
         icon: BovaIcons.searchOutline,
-        onTap: _openDiscoverSearch,
+        onPressed: _openDiscoverSearch,
         tooltip: l.actionSearch,
       ),
       const SizedBox(width: 10),
-      _TopActionButton(
+      WorkspaceIconButton(
         icon: BovaIcons.bookmarkOutline,
-        onTap: _openDiscoverBookmarks,
+        onPressed: _openDiscoverBookmarks,
         tooltip: l.actionBookmarks,
       ),
     ];
@@ -1082,15 +1016,7 @@ class _MainNavigationState extends State<MainNavigation> {
   void _syncEmbeddedNavigatorState() {
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final canPop =
-          _currentEmbeddedNavigatorKey()?.currentState?.canPop() ?? false;
-      setState(() {
-        if (!canPop) {
-          _desktopOverlayTitle = null;
-          _desktopOverlayIcon = null;
-        }
-      });
+      if (mounted && _currentSection == _AppSection.account) setState(() {});
     });
   }
 
@@ -1100,113 +1026,49 @@ class _MainNavigationState extends State<MainNavigation> {
   }) {
     return Navigator(
       key: navigatorKey,
-      observers: [_WorkspaceNavigatorObserver(_syncEmbeddedNavigatorState)],
+      observers: [
+        if (navigatorKey == _accountNavigatorKey)
+          _WorkspaceNavigatorObserver(_syncEmbeddedNavigatorState)
+      ],
       onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => child),
     );
   }
 
-  int get _desktopIndex {
-    switch (_currentSection) {
-      case _AppSection.discover:
-        return 0;
-      case _AppSection.movies:
-        return 1;
-      case _AppSection.shows:
-        return 2;
-      case _AppSection.player:
-        return 3;
-      case _AppSection.library:
-        return 4;
-      case _AppSection.account:
-        return 5;
-    }
-  }
-
-  Widget _buildDesktopContent() {
-    final isDiscover = _currentSection == _AppSection.discover ||
-        _currentSection == _AppSection.movies ||
-        _currentSection == _AppSection.shows;
+  Widget _buildDiscoverContent({required bool desktop}) {
     return ListenableBuilder(
       listenable: ContentSourceStore.instance,
       builder: (context, _) {
         final activeSource = ContentSourceStore.instance.activeHomeSource;
-        final showContentSource = isDiscover && activeSource != null;
         return Column(
           children: [
-            if (isDiscover) _buildDesktopFeedSwitcher(),
+            if (!desktop && activeSource == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+                child: _buildFeedSwitcher(compact: true),
+              ),
             Expanded(
               child: IndexedStack(
-                index: showContentSource ? 6 : _desktopIndex,
+                index: activeSource == null
+                    ? _discoverFeed.index
+                    : DiscoverFeed.values.length,
                 children: [
-                  _buildEmbeddedNavigator(
-                    navigatorKey: _discoverNavigatorKey,
-                    child: DiscoverPage(
-                      feed: DiscoverFeed.home,
-                      tmdbService: _tmdbService,
-                      onExploreItem: _handleDiscoverExplore,
-                      resolveLibraryMatches: _resolveDiscoverMatches,
-                      onQuickPlayMatch: _handleDiscoverQuickPlay,
-                      onSaveItem: _handleDiscoverSave,
-                      isBookmarked: _isBookmarked,
-                      bookmarkListenable: _discoverBookmarksNotifier,
-                      onOpenSettings: _openSettings,
-                    ),
-                  ),
-                  _visitedSections.contains(_AppSection.movies)
-                      ? _buildEmbeddedNavigator(
-                          navigatorKey: _moviesNavigatorKey,
-                          child: DiscoverPage(
-                            feed: DiscoverFeed.movies,
-                            tmdbService: _tmdbService,
-                            onExploreItem: _handleDiscoverExplore,
-                            resolveLibraryMatches: _resolveDiscoverMatches,
-                            onQuickPlayMatch: _handleDiscoverQuickPlay,
-                            onSaveItem: _handleDiscoverSave,
-                            isBookmarked: _isBookmarked,
-                            bookmarkListenable: _discoverBookmarksNotifier,
-                            onOpenSettings: _openSettings,
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                  _visitedSections.contains(_AppSection.shows)
-                      ? _buildEmbeddedNavigator(
-                          navigatorKey: _showsNavigatorKey,
-                          child: DiscoverPage(
-                            feed: DiscoverFeed.shows,
-                            tmdbService: _tmdbService,
-                            onExploreItem: _handleDiscoverExplore,
-                            resolveLibraryMatches: _resolveDiscoverMatches,
-                            onQuickPlayMatch: _handleDiscoverQuickPlay,
-                            onSaveItem: _handleDiscoverSave,
-                            isBookmarked: _isBookmarked,
-                            bookmarkListenable: _discoverBookmarksNotifier,
-                            onOpenSettings: _openSettings,
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                  PopScope(
-                    canPop: false,
-                    onPopInvokedWithResult: (didPop, _) async {
-                      if (didPop) return;
-                      final shouldExit = await _showExitConfirmDialog();
-                      if (shouldExit && mounted) {
-                        Navigator.of(context).maybePop();
-                      }
-                    },
-                    child: const PlayerScreen(),
-                  ),
-                  _buildEmbeddedNavigator(
-                    navigatorKey: _libraryNavigatorKey,
-                    child: MediaLibraryPage(
-                      key: _mediaLibraryKey,
-                      embedded: true,
-                      onSourcesChanged: _discoverMatchFutureCache.clear,
-                    ),
-                  ),
-                  _buildEmbeddedNavigator(
-                    navigatorKey: _accountNavigatorKey,
-                    child: const AccountPage(embedded: true),
-                  ),
+                  for (final feed in DiscoverFeed.values)
+                    if (_visitedSections.contains(_sectionForFeed(feed)))
+                      DiscoverPage(
+                        key: PageStorageKey(feed),
+                        feed: feed,
+                        tmdbService: _tmdbService,
+                        onExploreItem: _handleDiscoverExplore,
+                        resolveLibraryMatches: _resolveDiscoverMatches,
+                        onQuickPlayMatch: _handleDiscoverQuickPlay,
+                        onSaveItem: _handleDiscoverSave,
+                        isBookmarked: _isBookmarked,
+                        bookmarkListenable: _discoverBookmarksNotifier,
+                        onOpenSettings: _configureTmdb,
+                        onOpenPlayer: () => _selectSection(_AppSection.player),
+                      )
+                    else
+                      const SizedBox.shrink(),
                   activeSource != null
                       ? ContentSourceHomeView(
                           source: activeSource,
@@ -1224,6 +1086,12 @@ class _MainNavigationState extends State<MainNavigation> {
     );
   }
 
+  _AppSection _sectionForFeed(DiscoverFeed feed) => switch (feed) {
+        DiscoverFeed.home => _AppSection.discover,
+        DiscoverFeed.movies => _AppSection.movies,
+        DiscoverFeed.shows => _AppSection.shows,
+      };
+
   int get _mobileIndex {
     switch (_currentSection) {
       case _AppSection.player:
@@ -1238,14 +1106,6 @@ class _MainNavigationState extends State<MainNavigation> {
         return 0;
     }
   }
-
-  Widget _buildDesktopFeedSwitcher() => _buildFeedSwitcher(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-      );
-
-  Widget _buildMobileFeedSwitcher() => _buildFeedSwitcher(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      );
 
   int _settingsTabIndexForSourceType(ContentSourceType type) {
     switch (type) {
@@ -1267,7 +1127,7 @@ class _MainNavigationState extends State<MainNavigation> {
     final scheme = Theme.of(context).colorScheme;
 
     return PopupMenuButton<String>(
-      tooltip: '切换首页数据源',
+      tooltip: S.of(context).switchHomeSource,
       onSelected: (value) async {
         if (value == '__manage__') {
           _openSettingsTab(
@@ -1288,7 +1148,7 @@ class _MainNavigationState extends State<MainNavigation> {
                 color: active == null ? scheme.primary : scheme.onSurface,
               ),
               const SizedBox(width: 10),
-              const Expanded(child: Text('TMDB 影视墙')),
+              const Expanded(child: Text('TMDB')),
               if (active == null)
                 Icon(Icons.check_rounded, size: 18, color: scheme.primary),
             ],
@@ -1342,286 +1202,175 @@ class _MainNavigationState extends State<MainNavigation> {
             children: [
               Icon(Icons.tune_rounded, size: 18, color: scheme.primary),
               const SizedBox(width: 10),
-              const Text('管理与导入内容源...'),
+              Expanded(child: Text(S.of(context).manageHomeSources)),
             ],
           ),
         ),
       ],
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 10 : 12,
-          vertical: compact ? 6 : 7,
-        ),
-        decoration: BoxDecoration(
-          color: scheme.primary.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
-          border: Border.all(
-            color: scheme.primary.withValues(alpha: 0.28),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+            maxWidth: compact ? 128 : 196, minHeight: compact ? 44 : 32),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  active?.name ?? 'TMDB',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(CupertinoIcons.chevron_down,
+                  size: 12, color: scheme.onSurfaceVariant),
+            ],
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              active?.type.icon ?? Icons.movie_filter_outlined,
-              size: compact ? 15 : 16,
-              color: scheme.primary,
-            ),
-            const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: compact ? 92 : 140),
-              child: Text(
-                active?.name ??
-                    (sources.isEmpty ? 'TMDB' : 'TMDB (${sources.length}源)'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: compact ? DesignSystem.textXs : DesignSystem.textSm,
-                  fontWeight: DesignSystem.weightSemibold,
-                  color: scheme.primary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 18,
-              color: scheme.primary,
-            ),
-          ],
-        ),
       ),
     );
   }
 
-  Widget _buildFeedSwitcher({required EdgeInsets padding}) {
+  Widget _buildFeedSwitcher({bool compact = false}) {
     final l = S.of(context);
-    final activeSource = ContentSourceStore.instance.activeHomeSource;
-    final selected = {_discoverFeed};
-    final segments = <ButtonSegment<DiscoverFeed>>[
-      ButtonSegment(value: DiscoverFeed.home, label: Text(l.navHome)),
-      ButtonSegment(value: DiscoverFeed.movies, label: Text(l.navMovies)),
-      ButtonSegment(value: DiscoverFeed.shows, label: Text(l.navShows)),
-    ];
-
-    return Padding(
-      padding: padding,
-      child: Row(
-        children: [
-          _buildHomeSourceSelector(),
-          if (activeSource == null) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SegmentedButton<DiscoverFeed>(
-                  segments: segments,
-                  selected: selected,
-                  showSelectedIcon: false,
-                  style: ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    textStyle: WidgetStatePropertyAll(
-                      TextStyle(
-                        fontSize: DesignSystem.textSm,
-                        fontWeight: DesignSystem.weightMedium,
-                      ),
-                    ),
-                    padding: const WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                    ),
+    final scheme = Theme.of(context).colorScheme;
+    final control = CupertinoSlidingSegmentedControl<DiscoverFeed>(
+      groupValue: _discoverFeed,
+      backgroundColor: scheme.onSurface.withValues(alpha: 0.08),
+      thumbColor: scheme.brightness == Brightness.dark
+          ? Color.alphaBlend(
+              scheme.onSurface.withValues(alpha: 0.19), scheme.surface)
+          : Colors.white,
+      children: {
+        for (final entry in {
+          DiscoverFeed.home: l.navHome,
+          DiscoverFeed.movies: l.navMovies,
+          DiscoverFeed.shows: l.navShows,
+        }.entries)
+          entry.key: Padding(
+            padding: EdgeInsets.symmetric(vertical: compact ? 8 : 4),
+            child: Text(
+              entry.value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: _discoverFeed == entry.key
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                    fontSize: compact ? 14 : 13,
+                    height: 1.25,
+                    fontWeight: _discoverFeed == entry.key
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                   ),
-                  onSelectionChanged: (selection) {
-                    if (selection.isEmpty) return;
-                    final section = switch (selection.first) {
-                      DiscoverFeed.home => _AppSection.discover,
-                      DiscoverFeed.movies => _AppSection.movies,
-                      DiscoverFeed.shows => _AppSection.shows,
-                    };
-                    _selectSection(section);
-                  },
-                ),
-              ),
             ),
-          ],
-        ],
-      ),
+          ),
+      },
+      onValueChanged: (feed) {
+        if (feed == null || feed == _discoverFeed) return;
+        if (compact) HapticFeedback.selectionClick();
+        _selectSection(_sectionForFeed(feed));
+      },
+    );
+    return Align(
+      alignment: compact ? Alignment.center : Alignment.centerLeft,
+      child: SizedBox(width: compact ? 460 : 300, child: control),
     );
   }
 
-  Widget _buildMobileTabBody() {
+  Widget _buildSections({required bool desktop}) {
+    final library = MediaLibraryPage(
+      key: _mediaLibraryKey,
+      embedded: desktop,
+      onSourcesChanged: _discoverMatchFutureCache.clear,
+    );
+    const account = AccountPage(embedded: true);
+    // Keep each section alive after its first visit. In particular, opening
+    // Discover shouldn't start the library proxy or refresh the account.
     return IndexedStack(
       index: _mobileIndex,
+      sizing: StackFit.expand,
       children: [
-        ListenableBuilder(
-          listenable: ContentSourceStore.instance,
-          builder: (context, _) {
-            final activeSource = ContentSourceStore.instance.activeHomeSource;
-            return Column(
-              children: [
-                _buildMobileFeedSwitcher(),
-                Expanded(
-                  child: IndexedStack(
-                    index: activeSource != null ? 1 : 0,
-                    children: [
-                      DiscoverPage(
-                        feed: _discoverFeed,
-                        tmdbService: _tmdbService,
-                        onExploreItem: _handleDiscoverExplore,
-                        resolveLibraryMatches: _resolveDiscoverMatches,
-                        onQuickPlayMatch: _handleDiscoverQuickPlay,
-                        onSaveItem: _handleDiscoverSave,
-                        isBookmarked: _isBookmarked,
-                        bookmarkListenable: _discoverBookmarksNotifier,
-                        onOpenSettings: _openSettings,
-                      ),
-                      activeSource != null
-                          ? ContentSourceHomeView(
-                              source: activeSource,
-                              onOpenSourceSettings: () => _openSettingsTab(
-                                _settingsTabIndexForSourceType(
-                                    activeSource.type),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) async {
-            if (didPop) return;
-            final shouldExit = await _showExitConfirmDialog();
-            if (shouldExit && mounted) {
-              Navigator.of(context).maybePop();
-            }
-          },
-          child: const PlayerScreen(),
-        ),
-        MediaLibraryPage(key: _mediaLibraryKey),
-        const AccountPage(embedded: true),
-      ],
-    );
-  }
-
-  Widget _buildMobileTitleWidget(auth_entities.User? user) {
-    final theme = Theme.of(context);
-    final accentColor = theme.colorScheme.primary;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: theme.dividerTheme.color?.withValues(alpha: 0.92) ??
-                  DesignSystem.neutral200,
-            ),
-            boxShadow: DesignSystem.shadowSm,
-          ),
-          child: Icon(
-            _sectionIcon(),
-            size: 17,
-            color: accentColor,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _sectionTitle(),
-              style: TextStyle(
-                color: theme.colorScheme.onSurface,
-                fontSize: DesignSystem.textBase,
-                fontWeight: DesignSystem.weightSemibold,
-                height: 1.0,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              _profileName(user),
-              style: TextStyle(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                fontSize: DesignSystem.textXs,
-                fontWeight: DesignSystem.weightMedium,
-                letterSpacing: 0.2,
-                height: 1.0,
-              ),
-            ),
-          ],
-        ),
+        _buildDiscoverContent(desktop: desktop),
+        if (_visitedSections.contains(_AppSection.player))
+          const PlayerScreen()
+        else
+          const SizedBox.shrink(),
+        if (!_visitedSections.contains(_AppSection.library))
+          const SizedBox.shrink()
+        else if (desktop)
+          _buildEmbeddedNavigator(
+              navigatorKey: _libraryNavigatorKey, child: library)
+        else
+          library,
+        if (!_visitedSections.contains(_AppSection.account))
+          const SizedBox.shrink()
+        else if (desktop)
+          _buildEmbeddedNavigator(
+              navigatorKey: _accountNavigatorKey, child: account)
+        else
+          account,
       ],
     );
   }
 
   List<Widget> _buildMobileTopActions() {
     final l = S.of(context);
-    final actions = <Widget>[];
+    Widget action(IconData icon, String label, VoidCallback onTap) =>
+        IconButton(
+          tooltip: label,
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(44),
+            foregroundColor: Theme.of(context).colorScheme.onSurface,
+          ),
+          icon: Icon(icon, size: 22),
+          onPressed: onTap,
+        );
+    return [
+      if (_currentSection == _AppSection.library) ...[
+        action(BovaIcons.refreshOutline, l.actionRefreshSync, () {
+          _discoverMatchFutureCache.clear();
+          _mediaLibraryKey.currentState?.refreshAndSync();
+        }),
+        _buildAddButton(),
+      ] else if (_inDiscover) ...[
+        action(BovaIcons.searchOutline, l.actionSearch, _openDiscoverSearch),
+        action(BovaIcons.bookmarkOutline, l.actionBookmarks,
+            _openDiscoverBookmarks),
+      ],
+      action(BovaIcons.settingsOutline, l.settingsTitle, _openSettings),
+    ];
+  }
 
-    if (_currentSection == _AppSection.library) {
-      actions.addAll([
-        _TopActionButton(
-          icon: BovaIcons.refreshOutline,
-          onTap: () {
-            _discoverMatchFutureCache.clear();
-            _mediaLibraryKey.currentState?.refreshAndSync();
-          },
-          tooltip: l.actionRefreshSync,
-          size: 40,
-          iconSize: 19,
-          radius: 14,
-        ),
-        const SizedBox(width: 8),
-        _buildAddButton(size: 40, iconSize: 19, radius: 14),
-      ]);
-    } else if (_currentSection != _AppSection.player &&
-        _currentSection != _AppSection.account) {
-      actions.addAll([
-        _buildHomeSourceSelector(compact: true),
-        const SizedBox(width: 8),
-        _TopActionButton(
-          icon: BovaIcons.searchOutline,
-          onTap: _openDiscoverSearch,
-          tooltip: l.actionSearch,
-          size: 40,
-          iconSize: 19,
-          radius: 14,
-        ),
-        const SizedBox(width: 8),
-        _TopActionButton(
-          icon: BovaIcons.bookmarkOutline,
-          onTap: _openDiscoverBookmarks,
-          tooltip: l.actionBookmarks,
-          size: 40,
-          iconSize: 19,
-          radius: 14,
-        ),
-      ]);
-    }
-
-    if (actions.isNotEmpty) {
-      actions.add(const SizedBox(width: 8));
-    }
-    actions.add(
-      _TopActionButton(
-        icon: Icons.settings_outlined,
-        onTap: _openSettings,
-        tooltip: l.settingsTitle,
-        size: 40,
-        iconSize: 19,
-        radius: 14,
-      ),
-    );
-    return actions;
+  Map<ShortcutActivator, VoidCallback> _workspaceShortcuts() {
+    SingleActivator command(LogicalKeyboardKey key) => SingleActivator(
+          key,
+          meta: Platform.isMacOS,
+          control: !Platform.isMacOS,
+          includeRepeats: false,
+        );
+    return {
+      command(LogicalKeyboardKey.digit1): () =>
+          _selectSection(_lastDiscoverSection),
+      command(LogicalKeyboardKey.digit2): () =>
+          _selectSection(_AppSection.player),
+      command(LogicalKeyboardKey.digit3): () =>
+          _selectSection(_AppSection.library),
+      command(LogicalKeyboardKey.digit4): () =>
+          _selectSection(_AppSection.account),
+      if (!_showSettings) command(LogicalKeyboardKey.comma): _openSettings,
+      if (!_showSettings &&
+          _panel == null &&
+          (_inDiscover || _currentSection == _AppSection.player))
+        command(LogicalKeyboardKey.keyF): _openDiscoverSearch,
+      if (_canGoBack) ...{
+        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+            _handleTopBarBack,
+        command(LogicalKeyboardKey.bracketLeft): _handleTopBarBack,
+      },
+    };
   }
 
   @override
@@ -1634,192 +1383,205 @@ class _MainNavigationState extends State<MainNavigation> {
       return _buildMobileScaffold();
     }
 
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      body: SafeArea(
-        // Leave room for native macOS traffic lights, not a floating panel.
-        minimum: EdgeInsets.only(top: Platform.isMacOS ? 24 : 0),
-        child: Row(
-          children: [
-            DesktopSidebar(
-              isExpanded: _isSidebarExpanded,
-              isSettingsSelected: _showSettings,
-              profileName: _profileName(user),
-              profileSubtitle: _profileSubtitle(),
-              avatar: _buildAvatar(user, size: 24),
-              destinations: _buildDestinations(),
-              onToggle: () {
-                setState(() => _isSidebarExpanded = !_isSidebarExpanded);
-              },
-              onAccountTap: () => _selectSection(_AppSection.account),
-              onLogoutTap: _confirmAndLogout,
-              onSettingsTap: _openSettings,
-            ),
-            Expanded(
-              child: Column(
-                children: [
-                  // Library routes own the same toolbar, with their current
-                  // path/actions. Never stack a generic section bar above it.
-                  if (_showSettings || _currentSection != _AppSection.library)
-                    ListenableBuilder(
-                      listenable: ContentSourceStore.instance,
-                      builder: (context, _) => ShellTopBar(
-                        title: _showSettings
-                            ? S.of(context).settingsTitle
-                            : _sectionTitle(),
-                        sectionIcon: _showSettings
-                            ? Icons.settings_outlined
-                            : _sectionIcon(),
-                        onBack: _showSettings
-                            ? () => setState(() => _showSettings = false)
-                            : _shouldShowTopBarBackButton()
-                                ? _handleTopBarBack
+    return CallbackShortcuts(
+      bindings: _workspaceShortcuts(),
+      child: FocusScope(
+        autofocus: true,
+        skipTraversal: true,
+        child: Scaffold(
+          backgroundColor: theme.colorScheme.surface,
+          body: SafeArea(
+            // Leave room for native macOS traffic lights, not a floating panel.
+            minimum: EdgeInsets.only(top: Platform.isMacOS ? 24 : 0),
+            child: Row(
+              children: [
+                DesktopSidebar(
+                  isExpanded: _isSidebarExpanded,
+                  isSettingsSelected: _showSettings,
+                  profileName: _profileName(user),
+                  profileSubtitle: _profileSubtitle(),
+                  avatar: _buildAvatar(user, size: 24),
+                  destinations: _buildDestinations(),
+                  onToggle: () {
+                    setState(() => _isSidebarExpanded = !_isSidebarExpanded);
+                  },
+                  onAccountTap: () => _selectSection(_AppSection.account),
+                  onLogoutTap: user == null ? null : _confirmAndLogout,
+                  onSettingsTap: _openSettings,
+                  settingsIcon: BovaIcons.settingsOutline,
+                  activeSettingsIcon: BovaIcons.settingsFilled,
+                  logoutIcon: CupertinoIcons.square_arrow_right,
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      // Library routes own the same toolbar, with their current
+                      // path/actions. Never stack a generic section bar above it.
+                      if (_showSettings ||
+                          _currentSection != _AppSection.library)
+                        ListenableBuilder(
+                          listenable: ContentSourceStore.instance,
+                          builder: (context, _) => ShellTopBar(
+                            titleWidget: _inDiscover &&
+                                    !_canGoBack &&
+                                    ContentSourceStore
+                                            .instance.activeHomeSource ==
+                                        null
+                                ? _buildFeedSwitcher()
                                 : null,
-                        actions: _showSettings ? const [] : _buildTopActions(),
-                      ),
-                    ),
-                  Expanded(
-                    // Settings are an overlay workspace, not a replacement
-                    // for the nested navigators. Keep the current library
-                    // folder and playback/discover state alive underneath.
-                    child: IndexedStack(
-                      index: _showSettings ? 1 : 0,
-                      children: [
-                        _buildDesktopContent(),
-                        SettingsPage(
-                          key: ValueKey('settings_$_settingsOpenNonce'),
-                          embedded: true,
-                          initialTabIndex: _settingsInitialTab,
+                            title: _showSettings
+                                ? S.of(context).settingsTitle
+                                : _sectionTitle(),
+                            sectionIcon: _showSettings
+                                ? BovaIcons.settingsOutline
+                                : _sectionIcon(),
+                            onBack: _canGoBack ? _handleTopBarBack : null,
+                            actions:
+                                _showSettings ? const [] : _buildTopActions(),
+                          ),
                         ),
-                      ],
-                    ),
+                      Expanded(
+                        // Settings are an overlay workspace, not a replacement
+                        // for the nested navigators. Keep the current library
+                        // folder and playback/discover state alive underneath.
+                        child: IndexedStack(
+                          sizing: StackFit.expand,
+                          index: _showSettings ? 2 : (_panel != null ? 1 : 0),
+                          children: [
+                            _buildSections(desktop: true),
+                            if (_panel case final panel?)
+                              _buildPanel(panel, embedded: true)
+                            else
+                              const SizedBox.shrink(),
+                            if (_showSettings)
+                              SettingsPage(
+                                embedded: true,
+                                initialTabIndex: _settingsInitialTab,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildMobileScaffold() {
-    final authProvider = Provider.of<auth_provider.AuthProvider>(context);
-    final user = authProvider.user;
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final themeMode = context.watch<ThemeProvider>().themeMode;
-    final isCyberpunk = themeMode == AppThemeMode.cyberpunk;
-    final isSweetieMobile = themeMode == AppThemeMode.sweetiePro;
-    final isSpecialMobile = isCyberpunk || isSweetieMobile;
-    final specialNeonMobile =
-        isSweetieMobile ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
-    final specialBgMobile =
-        isSweetieMobile ? AppTheme.sweetieBg : AppTheme.cyberBg;
-    final specialCardMobile =
-        isSweetieMobile ? AppTheme.sweetieCard : AppTheme.cyberCard;
-    final mobileTopActions = _buildMobileTopActions();
-    final currentPage = _buildMobileTabBody();
-
-    final mobileBg = isSpecialMobile
-        ? specialBgMobile
-        : isDark
-            ? const Color(0xFF0C0C0E)
-            : const Color(0xFFF1F3F6);
-    final appBarBg = isSpecialMobile
-        ? specialCardMobile
-        : isDark
-            ? const Color(0xFF1A1A1F)
-            : Colors.white;
-    final appBarBorder = isSpecialMobile
-        ? specialNeonMobile.withValues(alpha: 0.1)
-        : isDark
-            ? const Color(0xFF2A2A30)
-            : DesignSystem.neutral200;
-
-    return Scaffold(
-      backgroundColor: mobileBg,
-      extendBody: true,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(56),
-        child: Container(
-          decoration: BoxDecoration(
-            color: appBarBg,
-            border: Border(
-              bottom: BorderSide(
-                color: appBarBorder,
-                width: 1,
-              ),
-            ),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: SizedBox(
-              height: 56,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
-                child: Row(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _buildMobileTitleWidget(user),
-                    ),
-                    const Spacer(),
-                    if (mobileTopActions.isNotEmpty) ...[
-                      ...mobileTopActions,
-                    ] else ...[
-                      const SizedBox.shrink(),
-                    ],
-                  ],
+    final discover = _inDiscover;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (!_inDiscover) {
+          _selectSection(_lastDiscoverSection);
+          return;
+        }
+        if (!await _showExitConfirmDialog() || !mounted) return;
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) {
+          navigator.pop();
+        } else if (Platform.isAndroid) {
+          await SystemNavigator.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: theme.colorScheme.surface,
+        extendBody: true,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: theme.colorScheme.surface,
+          scrolledUnderElevation: 0,
+          centerTitle: false,
+          titleSpacing: 16,
+          toolbarHeight: 60,
+          title: Row(
+            children: [
+              Flexible(
+                flex: 3,
+                child: Text(
+                  discover ? S.of(context).mobileNavDiscover : _sectionTitle(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.displayMedium,
                 ),
               ),
+              if (discover)
+                Flexible(
+                  flex: 2,
+                  child: ListenableBuilder(
+                    listenable: ContentSourceStore.instance,
+                    builder: (context, _) =>
+                        _buildHomeSourceSelector(compact: true),
+                  ),
+                ),
+            ],
+          ),
+          actions: [..._buildMobileTopActions(), const SizedBox(width: 6)],
+        ),
+        body: _buildSections(desktop: false),
+        bottomNavigationBar: BovaBottomNav(
+          currentIndex: _mobileIndex,
+          onTap: (index) => _selectSection(switch (index) {
+            1 => _AppSection.player,
+            2 => _AppSection.library,
+            3 => _AppSection.account,
+            _ => _lastDiscoverSection,
+          }),
+          items: [
+            BovaBottomNavItem(
+              icon: BovaIcons.homeOutline,
+              activeIcon: BovaIcons.homeFilled,
+              label: S.of(context).mobileNavDiscover,
             ),
-          ),
+            BovaBottomNavItem(
+              icon: BovaIcons.playerOutline,
+              activeIcon: BovaIcons.playerFilled,
+              label: S.of(context).mobileNavPlayer,
+            ),
+            BovaBottomNavItem(
+              icon: BovaIcons.libraryOutline,
+              activeIcon: BovaIcons.libraryFilled,
+              label: S.of(context).mobileNavLibrary,
+            ),
+            BovaBottomNavItem(
+              icon: BovaIcons.personOutline,
+              activeIcon: BovaIcons.personFilled,
+              label: S.of(context).navAccount,
+            ),
+          ],
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          color: isSpecialMobile
-              ? specialBgMobile
-              : isDark
-                  ? const Color(0xFF111114)
-                  : const Color(0xFFF9FAFB),
-        ),
-        child: currentPage,
-      ),
-      bottomNavigationBar: BovaBottomNav(
-        currentIndex: _mobileIndex,
-        onTap: (index) {
-          setState(() {
-            _currentSection = switch (index) {
-              1 => _AppSection.player,
-              2 => _AppSection.library,
-              3 => _AppSection.account,
-              _ => _AppSection.discover,
-            };
-          });
-        },
-        items: [
-          BovaBottomNavItem(
-            icon: BovaIcons.homeOutline,
-            activeIcon: BovaIcons.homeFilled,
-            label: S.of(context).mobileNavDiscover,
-          ),
-          BovaBottomNavItem(
-            icon: BovaIcons.playerOutline,
-            activeIcon: BovaIcons.playerFilled,
-            label: S.of(context).mobileNavPlayer,
-          ),
-          BovaBottomNavItem(
-            icon: BovaIcons.libraryOutline,
-            activeIcon: BovaIcons.libraryFilled,
-            label: S.of(context).mobileNavLibrary,
-          ),
-          BovaBottomNavItem(
-            icon: BovaIcons.personOutline,
-            activeIcon: BovaIcons.personFilled,
-            label: S.of(context).navAccount,
-          ),
+    );
+  }
+}
+
+class _TmdbSetupForm extends StatelessWidget {
+  const _TmdbSetupForm({required this.userId});
+
+  final String? userId;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Expanded(
+                child: Text(S.of(context).settingsTmdbTitle,
+                    style: Theme.of(context).textTheme.headlineSmall)),
+            const CloseButton(),
+          ]),
+          const SizedBox(height: 8),
+          TmdbCredentialSettings(userId: userId),
         ],
       ),
     );
@@ -1846,57 +1608,4 @@ class _WorkspaceNavigatorObserver extends NavigatorObserver {
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
       onChanged();
-}
-
-class _TopActionButton extends StatelessWidget {
-  const _TopActionButton({
-    required this.icon,
-    required this.onTap,
-    required this.tooltip,
-    this.size = 32,
-    this.iconSize = 18,
-    this.radius = 6,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final String tooltip;
-  final double size;
-  final double iconSize;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final btnBg = isDark ? scheme.surfaceContainerHighest : Colors.white;
-    final btnBorder = isDark
-        ? scheme.outline.withValues(alpha: 0.18)
-        : const Color(0xFFF0F1F4);
-
-    if (size == 32) {
-      return WorkspaceIconButton(
-          icon: icon, tooltip: tooltip, onPressed: onTap);
-    }
-
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: btnBg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
-          side: BorderSide(color: btnBorder),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(radius),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Icon(icon, size: iconSize, color: scheme.primary),
-          ),
-        ),
-      ),
-    );
-  }
 }

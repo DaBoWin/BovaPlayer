@@ -17,6 +17,10 @@ class BovaTextField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final VoidCallback? onTap;
   final bool autofocus;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final Iterable<String>? autofillHints;
+  final bool autocorrect;
 
   const BovaTextField({
     super.key,
@@ -34,6 +38,10 @@ class BovaTextField extends StatefulWidget {
     this.onChanged,
     this.onTap,
     this.autofocus = false,
+    this.textInputAction,
+    this.onSubmitted,
+    this.autofillHints,
+    this.autocorrect = true,
   });
 
   @override
@@ -83,21 +91,26 @@ class _BovaTextFieldState extends State<BovaTextField> {
           const SizedBox(height: DesignSystem.space2),
         ],
         AnimatedContainer(
-          duration: DesignSystem.durationFast,
+          duration: DesignSystem.motion(context),
           curve: DesignSystem.easeOutQuart,
           decoration: BoxDecoration(
-            color: widget.enabled
-                ? scheme.surfaceContainerHighest.withValues(alpha: 0.5)
-                : scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-            borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+            color: scheme.onSurface
+                .withValues(alpha: widget.enabled ? 0.055 : 0.025),
+            borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
             border: Border.all(
               color: hasError
                   ? scheme.error
                   : _isFocused
                       ? scheme.primary
-                      : scheme.outlineVariant.withValues(alpha: 0.3),
-              width: _isFocused || hasError ? 2 : 1,
+                      : Colors.transparent,
+              width: 1.5,
             ),
+            boxShadow: [
+              if (_isFocused && !hasError)
+                BoxShadow(
+                    color: scheme.primary.withValues(alpha: 0.09),
+                    spreadRadius: 3),
+            ],
           ),
           child: TextField(
             controller: widget.controller,
@@ -107,6 +120,11 @@ class _BovaTextFieldState extends State<BovaTextField> {
             maxLines: widget.maxLines,
             enabled: widget.enabled,
             autofocus: widget.autofocus,
+            textInputAction: widget.textInputAction,
+            onSubmitted: widget.onSubmitted,
+            autocorrect: widget.autocorrect,
+            enableSuggestions: widget.autocorrect,
+            autofillHints: widget.autofillHints,
             onChanged: widget.onChanged,
             onTap: widget.onTap,
             style: TextStyle(
@@ -114,9 +132,14 @@ class _BovaTextFieldState extends State<BovaTextField> {
               color: scheme.onSurface,
             ),
             decoration: InputDecoration(
+              filled: false,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
               hintText: widget.hint,
+              hintMaxLines: 1,
               hintStyle: TextStyle(
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
                 fontSize: DesignSystem.textBase,
               ),
               prefixIcon: widget.prefixIcon != null

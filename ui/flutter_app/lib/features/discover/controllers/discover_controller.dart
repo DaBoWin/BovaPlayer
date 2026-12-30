@@ -51,6 +51,12 @@ class DiscoverController extends ChangeNotifier {
     }
   }
 
+  @override
+  void dispose() {
+    _loadGeneration++;
+    super.dispose();
+  }
+
   Future<void> refresh() {
     return load(_currentFeed, force: true);
   }

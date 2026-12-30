@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../core/theme/design_system.dart';
 import '../services/aes_cbc_pure.dart';
 
 class ContentPosterImage extends StatefulWidget {
@@ -12,7 +14,7 @@ class ContentPosterImage extends StatefulWidget {
     this.decode,
     this.headers,
     this.fit = BoxFit.cover,
-    this.placeholderIconSize = 28,
+    this.placeholderIconSize = 30,
   });
 
   final String? url;
@@ -98,13 +100,46 @@ class _ContentPosterImageState extends State<ContentPosterImage> {
 
   Widget _placeholder(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      color: scheme.surfaceContainerHighest,
-      child: Icon(
-        Icons.movie_outlined,
-        size: widget.placeholderIconSize,
-        color: scheme.onSurface.withValues(alpha: 0.32),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            scheme.primary.withValues(alpha: 0.09),
+            scheme.onSurface.withValues(alpha: 0.06),
+          ],
+        ),
       ),
+      child: Center(
+        child: Icon(
+          CupertinoIcons.film,
+          size: widget.placeholderIconSize,
+          color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+        ),
+      ),
+    );
+  }
+
+  Widget _fadeFrame(
+    BuildContext context,
+    Widget child,
+    int? frame,
+    bool wasSynchronouslyLoaded,
+  ) {
+    if (wasSynchronouslyLoaded) return child;
+    final duration = DesignSystem.motion(context, DesignSystem.durationFast);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (frame == null) _placeholder(context),
+        AnimatedOpacity(
+          opacity: frame == null ? 0.0 : 1.0,
+          duration: duration,
+          curve: Curves.easeOut,
+          child: child,
+        ),
+      ],
     );
   }
 
@@ -124,6 +159,8 @@ class _ContentPosterImageState extends State<ContentPosterImage> {
             return Image.memory(
               bytes,
               fit: widget.fit,
+              excludeFromSemantics: true,
+              frameBuilder: _fadeFrame,
               errorBuilder: (_, __, ___) => _placeholder(context),
             );
           }
@@ -135,9 +172,11 @@ class _ContentPosterImageState extends State<ContentPosterImage> {
     return Image.network(
       url,
       fit: widget.fit,
+      excludeFromSemantics: true,
       headers: (widget.headers == null || widget.headers!.isEmpty)
           ? null
           : widget.headers,
+      frameBuilder: _fadeFrame,
       errorBuilder: (_, __, ___) => _placeholder(context),
     );
   }

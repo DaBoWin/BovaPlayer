@@ -11,6 +11,7 @@ class DiscoverSearchController extends ChangeNotifier {
 
   final TmdbService _service;
   Timer? _debounceTimer;
+  int _revision = 0;
 
   String _query = '';
   bool _isLoading = false;
@@ -28,6 +29,7 @@ class DiscoverSearchController extends ChangeNotifier {
   }
 
   void updateQuery(String value) {
+    _revision++;
     _query = value.trim();
     _debounceTimer?.cancel();
 
@@ -49,6 +51,8 @@ class DiscoverSearchController extends ChangeNotifier {
   }
 
   Future<void> searchNow() async {
+    _debounceTimer?.cancel();
+    final revision = ++_revision;
     if (_query.isEmpty) {
       _results = const [];
       _isLoading = false;
@@ -62,17 +66,23 @@ class DiscoverSearchController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _results = await _service.searchMulti(_query);
+      final results = await _service.searchMulti(_query);
+      if (revision == _revision) _results = results;
     } catch (error) {
+      if (revision != _revision) return;
+      _results = const [];
       _errorMessage = error.toString();
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (revision == _revision) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   @override
   void dispose() {
+    _revision++;
     _debounceTimer?.cancel();
     super.dispose();
   }

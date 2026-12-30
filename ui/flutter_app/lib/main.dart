@@ -212,8 +212,10 @@ class AuthWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<auth_provider.AuthProvider>(
       builder: (context, authProvider, _) {
+        // Keep the form and its controllers mounted while a sign-in is pending.
         if (authProvider.state == auth_provider.AuthState.initial ||
-            authProvider.state == auth_provider.AuthState.loading) {
+            (authProvider.state == auth_provider.AuthState.loading &&
+                authProvider.user != null)) {
           return const Scaffold(
             body: Center(
               child: CircularProgressIndicator(),

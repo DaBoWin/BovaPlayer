@@ -47,8 +47,6 @@ class AuthProvider with ChangeNotifier {
   /// 初始化
   Future<void> _init() async {
     try {
-      _setState(AuthState.loading);
-
       // 初始化同步服务
       await _initSyncService();
 
@@ -122,8 +120,7 @@ class AuthProvider with ChangeNotifier {
       final blocked = await BackendPreflight.check();
       if (blocked != null) {
         debugPrint('[Auth] ⚠️ 注册前后端不可用: $blocked');
-        _errorMessage = blocked;
-        _setState(AuthState.unauthenticated);
+        _setError(blocked);
         return false;
       }
 
@@ -156,8 +153,7 @@ class AuthProvider with ChangeNotifier {
       final blocked = await BackendPreflight.check();
       if (blocked != null) {
         debugPrint('[Auth] ⚠️ 后端不可用: $blocked');
-        _errorMessage = blocked;
-        _setState(AuthState.unauthenticated);
+        _setError(blocked);
         return false;
       }
 

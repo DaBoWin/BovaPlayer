@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../theme/design_system.dart';
 import 'bova_brand_mark.dart';
 
 class DesktopSidebarDestination {
@@ -32,6 +33,9 @@ class DesktopSidebar extends StatelessWidget {
     this.onLogoutTap,
     this.onSettingsTap,
     this.isSettingsSelected = false,
+    this.settingsIcon = Icons.settings_outlined,
+    this.activeSettingsIcon = Icons.settings_rounded,
+    this.logoutIcon = Icons.logout_rounded,
   });
 
   final bool isExpanded;
@@ -46,6 +50,9 @@ class DesktopSidebar extends StatelessWidget {
 
   /// Selects Settings instead of the current destination while it is open.
   final bool isSettingsSelected;
+  final IconData settingsIcon;
+  final IconData activeSettingsIcon;
+  final IconData logoutIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +69,7 @@ class DesktopSidebar extends StatelessWidget {
     ].join(' · ');
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
+      duration: DesignSystem.motion(context, const Duration(milliseconds: 180)),
       curve: Curves.easeOutCubic,
       width: isExpanded ? 180 : 64,
       padding: const EdgeInsets.all(8),
@@ -192,8 +199,8 @@ class DesktopSidebar extends StatelessWidget {
                           _SidebarMenuRow(
                             label: l.settingsTitle,
                             leading: Icon(isSettingsSelected
-                                ? Icons.settings_rounded
-                                : Icons.settings_outlined),
+                                ? activeSettingsIcon
+                                : settingsIcon),
                             isExpanded: isExpanded,
                             isSelected: isSettingsSelected,
                             onTap: onSettingsTap!,
@@ -203,7 +210,7 @@ class DesktopSidebar extends StatelessWidget {
                         if (onLogoutTap != null)
                           _SidebarMenuRow(
                             label: l.sidebarSignOut,
-                            leading: const Icon(Icons.logout_rounded),
+                            leading: Icon(logoutIcon),
                             isExpanded: isExpanded,
                             onTap: onLogoutTap!,
                           ),
@@ -260,12 +267,13 @@ class _SidebarMenuRow extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             borderRadius: radius,
+            mouseCursor: SystemMouseCursors.click,
             hoverColor: scheme.onSurface.withValues(alpha: 0.05),
             focusColor: scheme.primary.withValues(alpha: 0.12),
-            child: SizedBox(
-              height: 38,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 38),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 child: IconTheme(
                   data: IconThemeData(size: 19, color: foreground),
                   child: Row(

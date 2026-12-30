@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'core/theme/design_system.dart';
 import 'player/native_av_player_controller.dart';
 import 'player/playback_metrics.dart';
 import 'player/playback_request.dart';
@@ -42,6 +45,15 @@ class NativeAvPlayerPage extends StatefulWidget {
 class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
   static const _networkSpeedChannel =
       MethodChannel('com.bovaplayer/network_speed');
+
+  static const Color _hudSurface = Color(0xFF16161A);
+  static const Color _hudRoseFill = DesignSystem.brandPrimary;
+  static const Color _hudRoseAccent = Color(0xFFFF4766);
+  static const Color _hudEmerald = Color(0xFF34D399);
+  static const Color _hudEmeraldSoft = Color(0xFF6EE7B7);
+  static const Color _hudCyan = Color(0xFF38BDF8);
+  static const Color _hudCyanSoft = Color(0xFF7DD3FC);
+  static const Color _hudError = Color(0xFFF87171);
 
   Timer? _hideTimer;
   Timer? _speedTimer;
@@ -279,6 +291,251 @@ class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
     if (mounted) setState(() => _switching = false);
   }
 
+  static String _formattedClockNow() {
+    final now = DateTime.now();
+    return '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _buildBottomSheetContainer(
+    BuildContext sheetContext, {
+    required String title,
+    String? badge,
+    required Widget content,
+  }) {
+    return SafeArea(
+      top: false,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(20),
+            ),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _hudSurface.withValues(alpha: 0.92),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    width: 0.8,
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(top: 10, bottom: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.24),
+                        borderRadius: BorderRadius.circular(
+                          DesignSystem.radiusFull,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 12, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: -0.2,
+                                    ),
+                                  ),
+                                ),
+                                if (badge != null) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(
+                                        DesignSystem.radiusFull,
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.12),
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      badge,
+                                      style: TextStyle(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.78),
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: MaterialLocalizations.of(sheetContext)
+                                .closeButtonTooltip,
+                            onPressed: () => Navigator.pop(sheetContext),
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.08),
+                              hoverColor: Colors.white.withValues(alpha: 0.16),
+                              focusColor: Colors.white.withValues(alpha: 0.20),
+                              minimumSize: const Size(32, 32),
+                              padding: EdgeInsets.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              color: Colors.white.withValues(alpha: 0.78),
+                              size: 17,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 0.8,
+                      color: Colors.white.withValues(alpha: 0.10),
+                    ),
+                    Flexible(child: content),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSheetOptionTile<T>({
+    required String title,
+    required T value,
+    required T groupValue,
+    required VoidCallback onTap,
+    String? leadingIndex,
+    bool tabularText = false,
+  }) {
+    final isSelected = value == groupValue;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: Colors.white.withValues(alpha: 0.06),
+          focusColor: Colors.white.withValues(alpha: 0.10),
+          child: AnimatedContainer(
+            duration: DesignSystem.motion(context),
+            curve: DesignSystem.easeOutQuart,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? _hudRoseFill.withValues(alpha: 0.15)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isSelected
+                    ? _hudRoseAccent.withValues(alpha: 0.38)
+                    : Colors.transparent,
+                width: 0.8,
+              ),
+            ),
+            child: Row(
+              children: [
+                if (leadingIndex != null) ...[
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 28),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? _hudRoseFill.withValues(alpha: 0.26)
+                          : Colors.white.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      leadingIndex,
+                      style: TextStyle(
+                        color: isSelected
+                            ? _hudRoseAccent
+                            : Colors.white.withValues(alpha: 0.62),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isSelected
+                          ? _hudRoseAccent
+                          : Colors.white.withValues(alpha: 0.90),
+                      fontSize: 14.5,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w500,
+                      fontFeatures: tabularText
+                          ? const [FontFeature.tabularFigures()]
+                          : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (isSelected)
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    color: _hudRoseAccent,
+                    size: 20,
+                  )
+                else
+                  Icon(
+                    Icons.circle_outlined,
+                    color: Colors.white.withValues(alpha: 0.18),
+                    size: 18,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showPlaylistDialog() {
     final items = widget.request.playlist;
     if (items == null ||
@@ -288,68 +545,513 @@ class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
     }
     _hideTimer?.cancel();
     final activeIdx = widget.request.effectivePlaylistIndex;
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xEB141418),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.52),
+      isScrollControlled: true,
       builder: (sheetCtx) {
-        final accent = Theme.of(context).colorScheme.primary;
-        return SafeArea(
-          child: ConstrainedBox(
+        return _buildBottomSheetContainer(
+          sheetCtx,
+          title: '选集',
+          badge: '${activeIdx + 1}/${items.length}',
+          content: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(sheetCtx).size.height * 0.6,
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.58,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: items.length,
+              itemBuilder: (_, idx) {
+                return _buildSheetOptionTile<int>(
+                  title: items[idx].title,
+                  value: idx,
+                  groupValue: activeIdx,
+                  leadingIndex: '${idx + 1}',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    if (idx != activeIdx) {
+                      widget.onSelectPlaylistIndex!(idx);
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+        );
+      },
+    ).then((_) => _startHideTimer());
+  }
+
+  void _showAudioTrackDialog(NativeAvPlayerValue value) {
+    if (value.audioTracks.length <= 1 || !value.isInitialized) return;
+    _hideTimer?.cancel();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.52),
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return _buildBottomSheetContainer(
+          sheetCtx,
+          title: '音轨选择',
+          badge: '${value.audioTracks.length}',
+          content: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.52,
+            ),
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: value.audioTracks.length,
+              itemBuilder: (_, idx) {
+                final title = value.audioTracks[idx]['title']?.isNotEmpty == true
+                    ? value.audioTracks[idx]['title']!
+                    : '音轨 ${idx + 1}';
+                return _buildSheetOptionTile<int>(
+                  title: title,
+                  value: idx,
+                  groupValue: value.selectedAudioTrackIndex,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    if (idx != value.selectedAudioTrackIndex) {
+                      unawaited(widget.controller.selectAudioTrack(idx));
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+        );
+      },
+    ).then((_) => _startHideTimer());
+  }
+
+  void _showAspectRatioDialog() {
+    _hideTimer?.cancel();
+    const options = [
+      ('fit', '适应 (Fit)'),
+      ('fill', '填充裁剪 (Fill)'),
+      ('stretch', '拉伸满屏 (Stretch)'),
+      ('16:9', '强制 16:9'),
+      ('4:3', '强制 4:3'),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.52),
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return _buildBottomSheetContainer(
+          sheetCtx,
+          title: '画面比例',
+          content: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.65,
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Text(
-                    '选集 (${activeIdx + 1}/${items.length})',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const Divider(color: Colors.white12, height: 1),
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: items.length,
-                    itemBuilder: (_, idx) {
-                      final selected = idx == activeIdx;
-                      return ListTile(
-                        title: Text(
-                          items[idx].title,
-                          style: TextStyle(
-                            color: selected ? accent : Colors.white,
-                            fontWeight:
-                                selected ? FontWeight.bold : FontWeight.normal,
-                          ),
-                        ),
-                        trailing: selected
-                            ? Icon(Icons.check_circle, color: accent, size: 20)
-                            : null,
-                        onTap: () {
-                          Navigator.pop(sheetCtx);
-                          if (!selected) {
-                            widget.onSelectPlaylistIndex!(idx);
-                          }
-                        },
-                      );
+                for (final option in options)
+                  _buildSheetOptionTile<String>(
+                    title: option.$2,
+                    value: option.$1,
+                    groupValue: _aspectRatio,
+                    onTap: () {
+                      setState(() => _aspectRatio = option.$1);
+                      Navigator.pop(sheetCtx);
                     },
                   ),
-                ),
               ],
             ),
           ),
         );
       },
     ).then((_) => _startHideTimer());
+  }
+
+  void _showSpeedDialog(double currentRate) {
+    _hideTimer?.cancel();
+    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.52),
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return _buildBottomSheetContainer(
+          sheetCtx,
+          title: '播放速度',
+          content: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.65,
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                for (final rate in speeds)
+                  _buildSheetOptionTile<double>(
+                    title: rate == 1.0 ? '1.0x (正常)' : '${rate}x',
+                    value: rate,
+                    groupValue: currentRate,
+                    tabularText: true,
+                    onTap: () {
+                      _rateBeforeBoost = rate;
+                      _isTempBoostSpeed = false;
+                      widget.controller.setRate(rate);
+                      Navigator.pop(sheetCtx);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    ).then((_) => _startHideTimer());
+  }
+
+  Widget _buildHudIconButton({
+    Key? key,
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+    Color? color,
+    double iconSize = 20,
+    bool active = false,
+    Color? activeColor,
+  }) {
+    final resolvedActive = activeColor ?? _hudRoseAccent;
+    final resolvedColor =
+        active ? resolvedActive : (color ?? Colors.white.withValues(alpha: 0.88));
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: active
+            ? resolvedActive.withValues(alpha: 0.16)
+            : Colors.transparent,
+        hoverColor: Colors.white.withValues(alpha: 0.14),
+        focusColor: Colors.white.withValues(alpha: 0.20),
+        highlightColor: Colors.white.withValues(alpha: 0.16),
+        disabledForegroundColor: Colors.white30,
+        minimumSize: const Size(36, 36),
+        padding: const EdgeInsets.all(6),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: active
+              ? BorderSide(
+                  color: resolvedActive.withValues(alpha: 0.36),
+                  width: 0.8,
+                )
+              : BorderSide.none,
+        ),
+      ),
+      icon: Icon(icon, color: onPressed != null ? resolvedColor : Colors.white30, size: iconSize),
+    );
+  }
+
+  Widget _buildHudChipButton({
+    Key? key,
+    required String label,
+    IconData? icon,
+    VoidCallback? onPressed,
+    bool active = false,
+    bool tabular = false,
+  }) {
+    final textColor = active ? _hudRoseAccent : Colors.white.withValues(alpha: 0.92);
+    return Material(
+      key: key,
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+        hoverColor: Colors.white.withValues(alpha: 0.13),
+        focusColor: Colors.white.withValues(alpha: 0.18),
+        child: AnimatedContainer(
+          duration: DesignSystem.motion(context),
+          curve: DesignSystem.easeOutQuart,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: active
+                ? _hudRoseFill.withValues(alpha: 0.18)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+            border: active
+                ? Border.all(
+                    color: _hudRoseAccent.withValues(alpha: 0.42),
+                    width: 0.8,
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 16,
+                  color: onPressed != null ? textColor : Colors.white38,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: onPressed != null ? textColor : Colors.white38,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures:
+                      tabular ? const [FontFeature.tabularFigures()] : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCenterCircleButton({
+    Key? key,
+    required IconData icon,
+    required VoidCallback? onPressed,
+    String? tooltip,
+    double size = 48,
+    double iconSize = 26,
+    bool primary = false,
+  }) {
+    final enabled = onPressed != null;
+    return Tooltip(
+      message: tooltip ?? '',
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: _hudSurface.withValues(alpha: primary ? 0.76 : 0.56),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Colors.white.withValues(alpha: primary ? 0.18 : 0.12),
+            width: 0.8,
+          ),
+          boxShadow: primary
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.36),
+                    blurRadius: 20,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
+        child: IconButton(
+          key: key,
+          onPressed: onPressed,
+          padding: EdgeInsets.zero,
+          style: IconButton.styleFrom(
+            shape: const CircleBorder(),
+            hoverColor: Colors.white.withValues(alpha: 0.14),
+            focusColor: Colors.white.withValues(alpha: 0.22),
+            highlightColor: Colors.white.withValues(alpha: 0.18),
+            disabledForegroundColor: Colors.white30,
+          ),
+          icon: Icon(
+            icon,
+            color: enabled ? Colors.white : Colors.white30,
+            size: iconSize,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDiagnosticInfoRow(
+    String label,
+    String value, {
+    Color? valueColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 68,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.56),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                color: valueColor ?? Colors.white.withValues(alpha: 0.94),
+                fontSize: 11.5,
+                fontFamily: 'monospace',
+                fontFeatures: const [FontFeature.tabularFigures()],
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricsOverlay(NativeAvPlayerValue value) {
+    final metricsSummary = widget.controller.metrics
+        .report(
+          budget: PerformanceBudget.forResolution(
+            width: value.width > 0
+                ? value.width.round()
+                : widget.request.profile.width,
+            height: value.height > 0
+                ? value.height.round()
+                : widget.request.profile.height,
+          ),
+        )
+        .summary();
+
+    final viewport = MediaQuery.sizeOf(context);
+    final maxWidth = (viewport.width - 32).clamp(220.0, 360.0);
+    final maxHeight = (viewport.height - 96).clamp(140.0, 420.0);
+
+    return Positioned(
+      top: 64,
+      left: 16,
+      child: SafeArea(
+        child: IgnorePointer(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Container(
+                constraints: BoxConstraints(
+                  minWidth: maxWidth < 260 ? maxWidth : 260,
+                  maxWidth: maxWidth,
+                  maxHeight: maxHeight,
+                ),
+                padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+                decoration: BoxDecoration(
+                  color: _hudSurface.withValues(alpha: 0.86),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    width: 0.8,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: _hudEmerald,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          const Text(
+                            '播放诊断',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _hudEmerald.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(
+                                DesignSystem.radiusFull,
+                              ),
+                              border: Border.all(
+                                color: _hudEmerald.withValues(alpha: 0.28),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: const Text(
+                              '原生硬解',
+                              style: TextStyle(
+                                color: _hudEmeraldSoft,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Divider(
+                        height: 14,
+                        thickness: 0.8,
+                        color: Colors.white.withValues(alpha: 0.10),
+                      ),
+                      _buildDiagnosticInfoRow(
+                        '分辨率',
+                        '${value.width.round()}×${value.height.round()}',
+                      ),
+                      _buildDiagnosticInfoRow(
+                        '网络速率',
+                        '$_networkSpeed${_isMultiThreadProxied ? ' · 多线程加速' : ''}',
+                        valueColor: _hudEmeraldSoft,
+                      ),
+                      if (value.audioDiagnostics != null)
+                        _buildDiagnosticInfoRow(
+                          '音轨诊断',
+                          value.audioDiagnostics!,
+                        ),
+                      Divider(
+                        height: 12,
+                        thickness: 0.8,
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                      Text(
+                        metricsSummary,
+                        style: const TextStyle(
+                          color: _hudEmeraldSoft,
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                          fontFeatures: [FontFeature.tabularFigures()],
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -494,7 +1196,7 @@ class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
                 ),
                 if (_isTempBoostSpeed)
                   Positioned(
-                    top: 56,
+                    top: 60,
                     left: 0,
                     right: 0,
                     child: IgnorePointer(
@@ -505,16 +1207,28 @@ class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.72),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: Colors.white24),
+                            color: _hudSurface.withValues(alpha: 0.86),
+                            borderRadius: BorderRadius.circular(
+                              DesignSystem.radiusFull,
+                            ),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              width: 0.8,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.32),
+                                blurRadius: 14,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(
                                 Icons.fast_forward_rounded,
-                                color: Colors.amberAccent,
+                                color: DesignSystem.accent400,
                                 size: 16,
                               ),
                               const SizedBox(width: 6),
@@ -524,6 +1238,7 @@ class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
                                   color: Colors.white,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
+                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
                             ],
@@ -532,53 +1247,97 @@ class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
                       ),
                     ),
                   ),
-                if (_showControls || value.failure != null)
-                  _buildControls(value),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    ignoring: !(_showControls || value.failure != null),
+                    child: AnimatedOpacity(
+                      opacity: (_showControls || value.failure != null)
+                          ? 1.0
+                          : 0.0,
+                      duration: DesignSystem.motion(
+                        context,
+                        DesignSystem.durationNormal,
+                      ),
+                      curve: DesignSystem.easeOutQuart,
+                      child: _buildControls(value),
+                    ),
+                  ),
+                ),
                 if (value.isLoading)
-                  const IgnorePointer(
+                  IgnorePointer(
                     child: Center(
-                        child: CircularProgressIndicator(
-                            key: ValueKey('native-loading'),
-                            color: Colors.white)),
+                      child: Container(
+                        width: 52,
+                        height: 52,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: _hudSurface.withValues(alpha: 0.72),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: const CircularProgressIndicator(
+                          key: ValueKey('native-loading'),
+                          color: Colors.white,
+                          strokeWidth: 2.5,
+                        ),
+                      ),
+                    ),
                   ),
                 if (value.failure != null)
                   Center(
-                      child: Padding(
-                    padding: const EdgeInsets.all(40),
-                    child: Text(value.failure!.message,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.redAccent)),
-                  )),
-                if (_showMetricsOverlay)
-                  Positioned(
-                      top: 65,
-                      right: 12,
-                      child: IgnorePointer(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
                         child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.68),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.white24),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 18,
                           ),
-                          child: Text(
-                              '分辨率: ${value.width.round()}x${value.height.round()}\n'
-                              '网络速率: $_networkSpeed${_isMultiThreadProxied ? ' (多线程加速)' : ''}\n'
-                              '${value.audioDiagnostics != null ? '音轨诊断: ${value.audioDiagnostics}\n' : ''}'
-                              '${widget.controller.metrics.report(budget: PerformanceBudget.forResolution(
-                                    width: value.width > 0
-                                        ? value.width.round()
-                                        : widget.request.profile.width,
-                                    height: value.height > 0
-                                        ? value.height.round()
-                                        : widget.request.profile.height,
-                                  )).summary()}',
-                              style: const TextStyle(
-                                  color: Colors.greenAccent,
-                                  fontSize: 11,
-                                  fontFamily: 'monospace')),
+                          decoration: BoxDecoration(
+                            color: _hudSurface.withValues(alpha: 0.90),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: _hudError.withValues(alpha: 0.30),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: _hudError.withValues(alpha: 0.14),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.error_outline_rounded,
+                                  color: _hudError,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                value.failure!.message,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: _hudError,
+                                  fontSize: 13.5,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      )),
+                      ),
+                    ),
+                  ),
+                if (_showMetricsOverlay) _buildMetricsOverlay(value),
               ],
             ),
           ),
@@ -590,6 +1349,13 @@ class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
   Widget _buildControls(NativeAvPlayerValue value) {
     final isDesktop =
         !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final showTopSpeed = isDesktop && viewportWidth >= 560;
+    final showTopClock = viewportWidth >= 660;
+    final showVolumeSlider = viewportWidth >= 520;
+    final compactCenter = viewportWidth < 480;
+    final showPlaylistNav = widget.request.hasPlaylist &&
+        widget.onSelectPlaylistIndex != null;
     final absolutePosition = widget.request.absolutePositionFor(value.position);
     final absoluteDuration = widget.request.absoluteDurationFor(value.duration);
     final minimum = widget.request.streamStartOffset.inMilliseconds.toDouble();
@@ -600,463 +1366,714 @@ class _NativeAvPlayerPageState extends State<NativeAvPlayerPage> {
         .inMilliseconds
         .toDouble()
         .clamp(minimum, maximum);
+    final isScrubbingOrHovering =
+        _hoverFraction != null || _dragPosition != null;
 
+    final isMacOS = !kIsWeb && Platform.isMacOS;
     Widget topBar = SafeArea(
-        child: Padding(
-      padding: EdgeInsets.fromLTRB(widget.isSubWindow ? 76 : 8, 8, 8, 0),
-      child: Row(children: [
-        IconButton(
-            key: const ValueKey('native-exit'),
-            tooltip: '退出播放 (Esc)',
-            onPressed: widget.onExit,
-            icon: const Icon(Icons.arrow_back, color: Colors.white)),
-        Tooltip(
-            message: widget.routeReason ?? '原生硬件播放模式',
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(999),
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          widget.isSubWindow ? 78.0 : 12.0,
+          isMacOS ? 6.0 : 8.0,
+          12.0,
+          0.0,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 42.0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _buildHudIconButton(
+                key: const ValueKey('native-exit'),
+                tooltip: '退出播放 (Esc)',
+                icon: CupertinoIcons.chevron_back,
+                iconSize: 20,
+                onPressed: widget.onExit,
               ),
-              child: const Text('原生硬解',
-                  style: TextStyle(
-                      color: Colors.greenAccent,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600)),
-            )),
-        if (_isMultiThreadProxied) ...[
-          const SizedBox(width: 6),
-          Tooltip(
-            message: '已通过本地多线程分片代理引擎加速播放',
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.cyanAccent.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: const Text('多线程',
-                  style: TextStyle(
-                      color: Colors.cyanAccent,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600)),
-            ),
-          ),
-        ],
-        const SizedBox(width: 12),
-        Expanded(
-            child: Text(widget.request.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 16))),
-        if (isDesktop) ...[
-          Tooltip(
-            message: _isMultiThreadProxied
-                ? '多线程分片代理实时网速'
-                : '实时下载网速',
-            child: Container(
-              key: const ValueKey('native-network-speed'),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.speed, color: Colors.greenAccent, size: 14),
-                  const SizedBox(width: 4),
-                  Text(
-                    _networkSpeed,
-                    style: const TextStyle(
-                      color: Colors.greenAccent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+              const SizedBox(width: 6),
+              Tooltip(
+                message: widget.routeReason ?? '原生硬件播放模式',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _hudSurface.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(
+                      DesignSystem.radiusFull,
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      width: 0.8,
                     ),
                   ),
-                ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: _hudEmerald,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        '原生硬解',
+                        style: TextStyle(
+                          color: _hudEmeraldSoft,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: 6),
-        ],
-        IconButton(
-          tooltip: '性能与媒体指标 (I)',
-          onPressed: () =>
-              setState(() => _showMetricsOverlay = !_showMetricsOverlay),
-          icon: Icon(
-            Icons.analytics_outlined,
-            color: _showMetricsOverlay ? Colors.greenAccent : Colors.white70,
-            size: 20,
+              if (_isMultiThreadProxied) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: '已通过本地多线程分片代理引擎加速播放',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Color.alphaBlend(
+                        _hudCyan.withValues(alpha: 0.14),
+                        _hudSurface.withValues(alpha: 0.78),
+                      ),
+                      borderRadius: BorderRadius.circular(
+                        DesignSystem.radiusFull,
+                      ),
+                      border: Border.all(
+                        color: _hudCyan.withValues(alpha: 0.28),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.bolt_rounded,
+                          color: _hudCyan,
+                          size: 12,
+                        ),
+                        SizedBox(width: 3),
+                        Text(
+                          '多线程',
+                          style: TextStyle(
+                            color: _hudCyanSoft,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  widget.request.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.1,
+                    shadows: [
+                      Shadow(
+                        color: Colors.black54,
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (showTopSpeed) ...[
+                Tooltip(
+                  message: _isMultiThreadProxied
+                      ? '多线程分片代理实时网速'
+                      : '实时下载网速',
+                  child: Container(
+                    key: const ValueKey('native-network-speed'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _hudSurface.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(
+                        DesignSystem.radiusFull,
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.speed_rounded,
+                          color: _hudEmerald,
+                          size: 13,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          _networkSpeed,
+                          style: const TextStyle(
+                            color: _hudEmeraldSoft,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              if (showTopClock) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _hudSurface.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(
+                      DesignSystem.radiusFull,
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Text(
+                    _formattedClockNow(),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              _buildHudIconButton(
+                tooltip: '性能与媒体指标 (I)',
+                icon: Icons.info_outline_rounded,
+                iconSize: 19,
+                active: _showMetricsOverlay,
+                activeColor: _hudEmerald,
+                onPressed: () => setState(
+                  () => _showMetricsOverlay = !_showMetricsOverlay,
+                ),
+              ),
+              if (isDesktop)
+                _buildHudIconButton(
+                  tooltip: _isAlwaysOnTop ? '取消窗口置顶' : '窗口置顶',
+                  icon: _isAlwaysOnTop
+                      ? Icons.push_pin_rounded
+                      : Icons.push_pin_outlined,
+                  iconSize: 18,
+                  active: _isAlwaysOnTop,
+                  activeColor: DesignSystem.accent400,
+                  onPressed: () => unawaited(_toggleAlwaysOnTop()),
+                ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: '使用外挂字幕、弹幕或更多格式时可切换至兼容引擎，当前进度会保留。',
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    key: const ValueKey('native-switch-mdk'),
+                    onTap: _switching ? null : _switchToMdk,
+                    borderRadius: BorderRadius.circular(
+                      DesignSystem.radiusFull,
+                    ),
+                    hoverColor: Colors.white.withValues(alpha: 0.14),
+                    focusColor: Colors.white.withValues(alpha: 0.20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _hudSurface.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(
+                          DesignSystem.radiusFull,
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.swap_horiz_rounded,
+                            color: _switching ? Colors.white38 : Colors.white,
+                            size: 15,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            viewportWidth < 520 ? '兼容模式' : '切换兼容模式',
+                            style: TextStyle(
+                              color:
+                                  _switching ? Colors.white38 : Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        if (isDesktop)
-          IconButton(
-            tooltip: _isAlwaysOnTop ? '取消窗口置顶' : '窗口置顶',
-            onPressed: () => unawaited(_toggleAlwaysOnTop()),
-            icon: Icon(
-              _isAlwaysOnTop
-                  ? Icons.push_pin_rounded
-                  : Icons.push_pin_outlined,
-              color: _isAlwaysOnTop ? Colors.amberAccent : Colors.white70,
-              size: 19,
-            ),
-          ),
-        Tooltip(
-            message: '使用外挂字幕、弹幕或更多格式时可切换至兼容引擎，当前进度会保留。',
-            child: TextButton.icon(
-                key: const ValueKey('native-switch-mdk'),
-                onPressed: _switching ? null : _switchToMdk,
-                icon:
-                    const Icon(Icons.swap_horiz, color: Colors.white, size: 20),
-                label: const Text('切换兼容模式',
-                    style: TextStyle(color: Colors.white)))),
-      ]),
-    ));
+      ),
+    );
     if (widget.isSubWindow && isDesktop) {
       topBar = DragToMoveArea(child: topBar);
     }
 
     return Container(
       decoration: BoxDecoration(
-          gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.black.withValues(alpha: 0.7),
-          Colors.transparent,
-          Colors.transparent,
-          Colors.black.withValues(alpha: 0.8)
-        ],
-        stops: const [0, 0.2, 0.7, 1],
-      )),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.78),
+            Colors.black.withValues(alpha: 0.28),
+            Colors.transparent,
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.32),
+            Colors.black.withValues(alpha: 0.86),
+          ],
+          stops: const [0.0, 0.14, 0.28, 0.68, 0.84, 1.0],
+        ),
+      ),
       child: Column(
         children: [
           topBar,
           const Spacer(),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            IconButton(
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (showPlaylistNav) ...[
+                _buildCenterCircleButton(
+                  tooltip: '上一集 ([)',
+                  icon: Icons.skip_previous_rounded,
+                  size: 44,
+                  iconSize: 24,
+                  onPressed: widget.request.hasPreviousEpisode
+                      ? () => widget.onSelectPlaylistIndex!(
+                            widget.request.effectivePlaylistIndex - 1,
+                          )
+                      : null,
+                ),
+                SizedBox(width: compactCenter ? 14 : 24),
+              ],
+              _buildCenterCircleButton(
                 tooltip: '后退 10 秒',
-                iconSize: 32,
-                color: Colors.white,
+                icon: Icons.replay_10_rounded,
+                size: 48,
+                iconSize: 26,
                 onPressed: value.isInitialized
                     ? () => unawaited(_seekRelative(const Duration(seconds: -10)))
                     : null,
-                icon: const Icon(Icons.replay_10)),
-            const SizedBox(width: 36),
-            IconButton(
+              ),
+              SizedBox(width: compactCenter ? 18 : 32),
+              _buildCenterCircleButton(
                 key: const ValueKey('native-play-pause'),
                 tooltip: value.wantsToPlay ? '暂停 (Space)' : '播放 (Space)',
-                iconSize: 54,
-                color: Colors.white,
-                disabledColor: Colors.white38,
+                icon: value.wantsToPlay
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
+                size: 64,
+                iconSize: 38,
+                primary: true,
                 onPressed: value.isInitialized && value.failure == null
                     ? _togglePlayPause
                     : null,
-                icon: Icon(value.wantsToPlay
-                    ? Icons.pause_circle_filled
-                    : Icons.play_circle_filled)),
-            const SizedBox(width: 36),
-            IconButton(
+              ),
+              SizedBox(width: compactCenter ? 18 : 32),
+              _buildCenterCircleButton(
                 tooltip: '前进 10 秒',
-                iconSize: 32,
-                color: Colors.white,
+                icon: Icons.forward_10_rounded,
+                size: 48,
+                iconSize: 26,
                 onPressed: value.isInitialized
                     ? () => unawaited(_seekRelative(const Duration(seconds: 10)))
                     : null,
-                icon: const Icon(Icons.forward_10)),
-          ]),
+              ),
+              if (showPlaylistNav) ...[
+                SizedBox(width: compactCenter ? 14 : 24),
+                _buildCenterCircleButton(
+                  tooltip: '下一集 (])',
+                  icon: Icons.skip_next_rounded,
+                  size: 44,
+                  iconSize: 24,
+                  onPressed: widget.request.hasNextEpisode
+                      ? () => widget.onSelectPlaylistIndex!(
+                            widget.request.effectivePlaylistIndex + 1,
+                          )
+                      : null,
+                ),
+              ],
+            ],
+          ),
           const Spacer(),
           SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: Column(children: [
-                  Row(children: [
-                    Text(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Text(
                         PlayerUtils.formatDuration(
-                            _dragPosition ?? absolutePosition),
+                          _dragPosition ?? absolutePosition,
+                        ),
                         key: const ValueKey('native-position'),
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 12)),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final hoverPos = _hoverFraction != null &&
-                                  absoluteDuration > Duration.zero
-                              ? Duration(
-                                  milliseconds: (minimum +
-                                          (maximum - minimum) * _hoverFraction!)
-                                      .round(),
-                                )
-                              : null;
-                          return MouseRegion(
-                            onHover: isDesktop
-                                ? (event) {
-                                    final w = constraints.maxWidth;
-                                    if (w > 0) {
-                                      setState(() => _hoverFraction =
-                                          (event.localPosition.dx / w)
-                                              .clamp(0.0, 1.0));
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final hoverPos = _hoverFraction != null &&
+                                    absoluteDuration > Duration.zero
+                                ? Duration(
+                                    milliseconds: (minimum +
+                                            (maximum - minimum) *
+                                                _hoverFraction!)
+                                        .round(),
+                                  )
+                                : null;
+                            return MouseRegion(
+                              onHover: isDesktop
+                                  ? (event) {
+                                      final w = constraints.maxWidth;
+                                      if (w > 0) {
+                                        setState(
+                                          () => _hoverFraction =
+                                              (event.localPosition.dx / w)
+                                                  .clamp(0.0, 1.0),
+                                        );
+                                      }
                                     }
-                                  }
-                                : null,
-                            onExit: isDesktop
-                                ? (_) => setState(() => _hoverFraction = null)
-                                : null,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              alignment: Alignment.center,
-                              children: [
-                                if (hoverPos != null && _hoverFraction != null)
-                                  Positioned(
-                                    bottom: 34,
-                                    left: ((constraints.maxWidth *
-                                                _hoverFraction!) -
-                                            28)
-                                        .clamp(
-                                            0.0,
-                                            (constraints.maxWidth - 56)
-                                                .clamp(0.0, double.infinity)),
-                                    child: IgnorePointer(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black87,
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                        ),
-                                        child: Text(
-                                          PlayerUtils.formatDuration(hoverPos),
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11,
+                                  : null,
+                              onExit: isDesktop
+                                  ? (_) => setState(() => _hoverFraction = null)
+                                  : null,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                alignment: Alignment.center,
+                                children: [
+                                  if (hoverPos != null &&
+                                      _hoverFraction != null)
+                                    Positioned(
+                                      bottom: 34,
+                                      left: ((constraints.maxWidth *
+                                                  _hoverFraction!) -
+                                              30)
+                                          .clamp(
+                                        0.0,
+                                        (constraints.maxWidth - 60)
+                                            .clamp(0.0, double.infinity),
+                                      ),
+                                      child: IgnorePointer(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _hudSurface.withValues(
+                                              alpha: 0.92,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                              width: 0.8,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            PlayerUtils.formatDuration(
+                                              hoverPos,
+                                            ),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                Slider(
-                                  key: const ValueKey('native-seek'),
-                                  min: minimum,
-                                  max: maximum,
-                                  value: sliderPosition,
-                                  onChanged: value.isInitialized &&
-                                          value.duration > Duration.zero
-                                      ? (v) {
-                                          _hideTimer?.cancel();
-                                          setState(() => _dragPosition =
-                                              Duration(
-                                                  milliseconds: v.round()));
+                                  SliderTheme(
+                                    data: SliderThemeData(
+                                      trackHeight:
+                                          isScrubbingOrHovering ? 5.5 : 4.0,
+                                      activeTrackColor: _hudRoseFill,
+                                      inactiveTrackColor:
+                                          Colors.white.withValues(alpha: 0.22),
+                                      thumbColor: Colors.white,
+                                      thumbShape: RoundSliderThumbShape(
+                                        enabledThumbRadius:
+                                            isScrubbingOrHovering ? 7.0 : 5.5,
+                                      ),
+                                      overlayColor: _hudRoseFill.withValues(
+                                        alpha: 0.24,
+                                      ),
+                                      overlayShape:
+                                          const RoundSliderOverlayShape(
+                                        overlayRadius: 15,
+                                      ),
+                                      trackShape:
+                                          const RoundedRectSliderTrackShape(),
+                                    ),
+                                    child: Slider(
+                                      key: const ValueKey('native-seek'),
+                                      min: minimum,
+                                      max: maximum,
+                                      value: sliderPosition,
+                                      onChanged: value.isInitialized &&
+                                              value.duration > Duration.zero
+                                          ? (v) {
+                                              _hideTimer?.cancel();
+                                              setState(
+                                                () => _dragPosition = Duration(
+                                                  milliseconds: v.round(),
+                                                ),
+                                              );
+                                            }
+                                          : null,
+                                      onChangeEnd: (v) async {
+                                        await _seekAbsolute(
+                                          Duration(milliseconds: v.round()),
+                                        );
+                                        if (mounted) {
+                                          setState(() => _dragPosition = null);
+                                          _startHideTimer();
                                         }
-                                      : null,
-                                  onChangeEnd: (v) async {
-                                    await _seekAbsolute(
-                                        Duration(milliseconds: v.round()));
-                                    if (mounted) {
-                                      setState(() => _dragPosition = null);
-                                      _startHideTimer();
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    Text(
-                        absoluteDuration > Duration.zero
-                            ? PlayerUtils.formatDuration(absoluteDuration)
-                            : '--:--',
-                        style: const TextStyle(
-                            color: Colors.white70, fontSize: 12)),
-                  ]),
-                  Row(children: [
-                    if (widget.request.hasPlaylist &&
-                        widget.onSelectPlaylistIndex != null)
-                      IconButton(
-                        tooltip: '上一集 ([)',
-                        onPressed: widget.request.hasPreviousEpisode
-                            ? () => widget.onSelectPlaylistIndex!(
-                                widget.request.effectivePlaylistIndex - 1)
-                            : null,
-                        icon: Icon(
-                          Icons.skip_previous_rounded,
-                          color: widget.request.hasPreviousEpisode
-                              ? Colors.white
-                              : Colors.white38,
-                          size: 22,
-                        ),
-                      ),
-                    IconButton(
-                      key: const ValueKey('native-bottom-play-pause'),
-                      tooltip: value.wantsToPlay ? '暂停 (Space)' : '播放 (Space)',
-                      onPressed: value.isInitialized && value.failure == null
-                          ? _togglePlayPause
-                          : null,
-                      icon: Icon(
-                        value.wantsToPlay
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        color: Colors.white,
-                        size: 24,
-                      ),
-                    ),
-                    if (widget.request.hasPlaylist &&
-                        widget.onSelectPlaylistIndex != null)
-                      IconButton(
-                        tooltip: '下一集 (])',
-                        onPressed: widget.request.hasNextEpisode
-                            ? () => widget.onSelectPlaylistIndex!(
-                                widget.request.effectivePlaylistIndex + 1)
-                            : null,
-                        icon: Icon(
-                          Icons.skip_next_rounded,
-                          color: widget.request.hasNextEpisode
-                              ? Colors.white
-                              : Colors.white38,
-                          size: 22,
-                        ),
-                      ),
-                    IconButton(
-                      tooltip: value.volume <= 0.001 ? '取消静音 (M)' : '静音 (M)',
-                      onPressed: value.isInitialized
-                          ? () => unawaited(_toggleMute())
-                          : null,
-                      icon: Icon(
-                        value.volume <= 0.001
-                            ? Icons.volume_off
-                            : Icons.volume_up,
-                        color: Colors.white70,
-                        size: 20,
-                      ),
-                    ),
-                    SizedBox(
-                        width: 100,
-                        child: Slider(
-                          key: const ValueKey('native-volume'),
-                          value: value.volume.clamp(0, 1),
-                          onChanged: value.isInitialized
-                              ? (volume) {
-                                  if (volume > 0) _volumeBeforeMute = volume;
-                                  widget.controller.setVolume(volume);
-                                }
-                              : null,
-                        )),
-                    const Spacer(),
-                    if (widget.request.hasPlaylist &&
-                        widget.onSelectPlaylistIndex != null)
-                      TextButton(
-                        onPressed: _showPlaylistDialog,
-                        child: Text(
-                          '选集 (${widget.request.effectivePlaylistIndex + 1}/${widget.request.playlist!.length})',
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    if (value.audioTracks.length > 1)
-                      PopupMenuButton<int>(
-                        tooltip: '音轨选择',
-                        enabled: value.isInitialized,
-                        onSelected: (idx) =>
-                            unawaited(widget.controller.selectAudioTrack(idx)),
-                        itemBuilder: (_) => [
-                          for (var i = 0; i < value.audioTracks.length; i++)
-                            PopupMenuItem<int>(
-                              value: i,
-                              child: Row(
-                                children: [
-                                  if (i == value.selectedAudioTrackIndex)
-                                    const Icon(Icons.check, size: 16)
-                                  else
-                                    const SizedBox(width: 16),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      value.audioTracks[i]['title']
-                                                  ?.isNotEmpty ==
-                                              true
-                                          ? value.audioTracks[i]['title']!
-                                          : '音轨 ${i + 1}',
+                                      },
                                     ),
                                   ),
                                 ],
                               ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        absoluteDuration > Duration.zero
+                            ? PlayerUtils.formatDuration(absoluteDuration)
+                            : '--:--',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.68),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      if (showPlaylistNav)
+                        _buildHudIconButton(
+                          tooltip: '上一集 ([)',
+                          icon: Icons.skip_previous_rounded,
+                          iconSize: 22,
+                          onPressed: widget.request.hasPreviousEpisode
+                              ? () => widget.onSelectPlaylistIndex!(
+                                    widget.request.effectivePlaylistIndex - 1,
+                                  )
+                              : null,
+                        ),
+                      _buildHudIconButton(
+                        key: const ValueKey('native-bottom-play-pause'),
+                        tooltip: value.wantsToPlay
+                            ? '暂停 (Space)'
+                            : '播放 (Space)',
+                        icon: value.wantsToPlay
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        iconSize: 24,
+                        onPressed: value.isInitialized && value.failure == null
+                            ? _togglePlayPause
+                            : null,
+                      ),
+                      if (showPlaylistNav)
+                        _buildHudIconButton(
+                          tooltip: '下一集 (])',
+                          icon: Icons.skip_next_rounded,
+                          iconSize: 22,
+                          onPressed: widget.request.hasNextEpisode
+                              ? () => widget.onSelectPlaylistIndex!(
+                                    widget.request.effectivePlaylistIndex + 1,
+                                  )
+                              : null,
+                        ),
+                      _buildHudIconButton(
+                        tooltip: value.volume <= 0.001
+                            ? '取消静音 (M)'
+                            : '静音 (M)',
+                        icon: value.volume <= 0.001
+                            ? Icons.volume_off_rounded
+                            : (value.volume < 0.5
+                                ? Icons.volume_down_rounded
+                                : Icons.volume_up_rounded),
+                        iconSize: 20,
+                        onPressed: value.isInitialized
+                            ? () => unawaited(_toggleMute())
+                            : null,
+                      ),
+                      if (showVolumeSlider)
+                        SizedBox(
+                          width: 92,
+                          child: SliderTheme(
+                            data: SliderThemeData(
+                              trackHeight: 3,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 5.5,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 12,
+                              ),
+                              activeTrackColor: _hudRoseFill,
+                              inactiveTrackColor:
+                                  Colors.white.withValues(alpha: 0.22),
+                              thumbColor: Colors.white,
+                              overlayColor:
+                                  _hudRoseFill.withValues(alpha: 0.22),
                             ),
-                        ],
-                        child: const Padding(
-                          padding:
-                              EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          child:
-                              Text('音轨', style: TextStyle(color: Colors.white)),
+                            child: Slider(
+                              key: const ValueKey('native-volume'),
+                              value: value.volume.clamp(0, 1),
+                              onChanged: value.isInitialized
+                                  ? (volume) {
+                                      if (volume > 0) {
+                                        _volumeBeforeMute = volume;
+                                      }
+                                      widget.controller.setVolume(volume);
+                                    }
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (showPlaylistNav) ...[
+                                  _buildHudChipButton(
+                                    label:
+                                        '选集 (${widget.request.effectivePlaylistIndex + 1}/${widget.request.playlist!.length})',
+                                    icon: Icons.playlist_play_rounded,
+                                    tabular: true,
+                                    onPressed: _showPlaylistDialog,
+                                  ),
+                                  const SizedBox(width: 2),
+                                ],
+                                if (value.audioTracks.length > 1) ...[
+                                  _buildHudChipButton(
+                                    label: '音轨',
+                                    onPressed: value.isInitialized
+                                        ? () => _showAudioTrackDialog(value)
+                                        : null,
+                                  ),
+                                  const SizedBox(width: 2),
+                                ],
+                                Tooltip(
+                                  message: '开启字幕或弹幕将自动切换至兼容播放引擎并保留当前进度',
+                                  child: _buildHudChipButton(
+                                    label: '字幕/弹幕',
+                                    onPressed:
+                                        _switching ? null : _switchToMdk,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                _buildHudChipButton(
+                                  label: _aspectLabel(),
+                                  onPressed: value.isInitialized
+                                      ? _showAspectRatioDialog
+                                      : null,
+                                ),
+                                const SizedBox(width: 2),
+                                _buildHudChipButton(
+                                  key: const ValueKey('native-rate'),
+                                  label: '${value.rate}x',
+                                  tabular: true,
+                                  active: value.rate != 1.0,
+                                  onPressed: value.isInitialized
+                                      ? () => _showSpeedDialog(value.rate)
+                                      : null,
+                                ),
+                                if (isDesktop) ...[
+                                  const SizedBox(width: 4),
+                                  _buildHudIconButton(
+                                    tooltip: _isFullScreen
+                                        ? '退出全屏 (F)'
+                                        : '全屏 (F)',
+                                    icon: _isFullScreen
+                                        ? Icons.fullscreen_exit_rounded
+                                        : Icons.fullscreen_rounded,
+                                    iconSize: 21,
+                                    onPressed: () =>
+                                        unawaited(_toggleFullScreen()),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    Tooltip(
-                      message: '开启字幕或弹幕将自动切换至兼容播放引擎并保留当前进度',
-                      child: TextButton(
-                        onPressed: _switching ? null : _switchToMdk,
-                        child: const Text(
-                          '字幕/弹幕',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: '画面比例',
-                      enabled: value.isInitialized,
-                      onSelected: (ratio) =>
-                          setState(() => _aspectRatio = ratio),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'fit', child: Text('适应 (Fit)')),
-                        PopupMenuItem(
-                            value: 'fill', child: Text('填充裁剪 (Fill)')),
-                        PopupMenuItem(
-                            value: 'stretch', child: Text('拉伸满屏 (Stretch)')),
-                        PopupMenuItem(value: '16:9', child: Text('强制 16:9')),
-                        PopupMenuItem(value: '4:3', child: Text('强制 4:3')),
-                      ],
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
-                        child: Text(_aspectLabel(),
-                            style: const TextStyle(color: Colors.white)),
-                      ),
-                    ),
-                    PopupMenuButton<double>(
-                      key: const ValueKey('native-rate'),
-                      tooltip: '播放速度',
-                      enabled: value.isInitialized,
-                      onSelected: (rate) {
-                        _rateBeforeBoost = rate;
-                        _isTempBoostSpeed = false;
-                        widget.controller.setRate(rate);
-                      },
-                      itemBuilder: (_) => [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
-                          .map((rate) => PopupMenuItem(
-                              value: rate, child: Text('${rate}x')))
-                          .toList(),
-                      child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Text('${value.rate}x',
-                              style: const TextStyle(color: Colors.white))),
-                    ),
-                    if (isDesktop)
-                      IconButton(
-                        tooltip: _isFullScreen ? '退出全屏 (F)' : '全屏 (F)',
-                        onPressed: () => unawaited(_toggleFullScreen()),
-                        icon: Icon(
-                          _isFullScreen
-                              ? Icons.fullscreen_exit_rounded
-                              : Icons.fullscreen_rounded,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                  ]),
-                ]),
-              )),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -33,6 +34,7 @@ class _AccountPageState extends State<AccountPage>
   late final AnimationController _animationController;
   late final Animation<double> _fadeAnimation;
   late final Animation<Offset> _slideAnimation;
+  bool _hasStartedEntrance = false;
 
   @override
   void initState() {
@@ -48,7 +50,7 @@ class _AccountPageState extends State<AccountPage>
       ),
     );
     _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.04),
+      begin: const Offset(0, 0.03),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
@@ -56,11 +58,25 @@ class _AccountPageState extends State<AccountPage>
         curve: DesignSystem.easeOutQuint,
       ),
     );
-    _animationController.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<AuthProvider>().refreshUser();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final duration = DesignSystem.motion(context, DesignSystem.durationSlow);
+    _animationController.duration = duration;
+    if (!_hasStartedEntrance) {
+      _hasStartedEntrance = true;
+      if (duration == Duration.zero) {
+        _animationController.value = 1.0;
+      } else {
+        _animationController.forward();
+      }
+    }
   }
 
   @override
@@ -72,7 +88,12 @@ class _AccountPageState extends State<AccountPage>
   @override
   Widget build(BuildContext context) {
     final c = AccountColors.of(context);
-    final isMobile = DesignSystem.isMobile(context);
+    final theme = Theme.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontalPadding =
+        width < DesignSystem.breakpointMobile
+            ? DesignSystem.space4
+            : DesignSystem.space6;
 
     final body = Consumer<AuthProvider>(
       builder: (context, authProvider, _) {
@@ -84,7 +105,7 @@ class _AccountPageState extends State<AccountPage>
             child: Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: DesignSystem.isDesktop(context) ? 920 : 760,
+                  maxWidth: DesignSystem.isDesktop(context) ? 940 : 760,
                 ),
                 child: user == null
                     ? _MissingUserState(embedded: widget.embedded)
@@ -94,12 +115,15 @@ class _AccountPageState extends State<AccountPage>
           ),
         );
 
+        final bottomInset =
+            widget.embedded ? MediaQuery.paddingOf(context).bottom : 0.0;
+
         final content = SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
-            isMobile ? DesignSystem.space4 : DesignSystem.space6,
+            horizontalPadding,
             DesignSystem.space4,
-            isMobile ? DesignSystem.space4 : DesignSystem.space6,
-            DesignSystem.space8,
+            horizontalPadding,
+            DesignSystem.space10 + bottomInset,
           ),
           child: scrollContent,
         );
@@ -108,7 +132,7 @@ class _AccountPageState extends State<AccountPage>
           return ColoredBox(color: c.canvas, child: content);
         }
 
-        return SafeArea(top: true, child: content);
+        return SafeArea(top: false, child: content);
       },
     );
 
@@ -122,21 +146,23 @@ class _AccountPageState extends State<AccountPage>
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: Icon(
-            Icons.arrow_back,
+            CupertinoIcons.chevron_back,
             color: c.textPrimary,
-            size: 20,
+            size: 22,
           ),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: Text(
           l.accountCenter,
-          style: TextStyle(
-            fontSize: DesignSystem.textLg,
-            fontWeight: DesignSystem.weightSemibold,
-            color: c.textPrimary,
-            letterSpacing: 0,
-          ),
+          style: theme.textTheme.titleLarge?.copyWith(color: c.textPrimary) ??
+              TextStyle(
+                fontSize: DesignSystem.textLg,
+                fontWeight: DesignSystem.weightSemibold,
+                color: c.textPrimary,
+                letterSpacing: 0,
+              ),
         ),
       ),
       body: body,
@@ -154,53 +180,58 @@ class _AccountBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isWide =
-        DesignSystem.isDesktop(context) || DesignSystem.isTablet(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 720;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Hero
-        const AccountHeroCard(),
-        const SizedBox(height: DesignSystem.space4),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Hero
+            const AccountHeroCard(),
+            const SizedBox(height: DesignSystem.space4),
 
-        // Plan + Usage side-by-side on desktop
-        if (isWide)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: AccountPlanCard(user: user)),
-              const SizedBox(width: DesignSystem.space4),
-              Expanded(child: AccountUsageCard(user: user)),
+            // Plan + Usage side-by-side on wide screens with matched height
+            if (isWide)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: AccountPlanCard(user: user)),
+                    const SizedBox(width: DesignSystem.space4),
+                    Expanded(child: AccountUsageCard(user: user)),
+                  ],
+                ),
+              )
+            else ...[
+              AccountPlanCard(user: user),
+              const SizedBox(height: DesignSystem.space4),
+              AccountUsageCard(user: user),
             ],
-          )
-        else ...[
-          AccountPlanCard(user: user),
-          const SizedBox(height: DesignSystem.space4),
-          AccountUsageCard(user: user),
-        ],
 
-        const SizedBox(height: DesignSystem.space4),
+            const SizedBox(height: DesignSystem.space4),
 
-        // Cloud Sync
-        const AccountSyncCard(),
+            // Cloud Sync
+            const AccountSyncCard(),
 
-        // Admin (only if admin)
-        if (user.isAdmin) ...[
-          const SizedBox(height: DesignSystem.space4),
-          const AccountAdminCard(),
-        ],
+            // Admin (only if admin)
+            if (user.isAdmin) ...[
+              const SizedBox(height: DesignSystem.space4),
+              const AccountAdminCard(),
+            ],
 
-        // Upgrade CTA (not for lifetime)
-        if (!user.isLifetime) ...[
-          const SizedBox(height: DesignSystem.space4),
-          AccountUpgradeCard(user: user),
-        ],
+            // Upgrade CTA (not for lifetime)
+            if (!user.isLifetime) ...[
+              const SizedBox(height: DesignSystem.space4),
+              AccountUpgradeCard(user: user),
+            ],
 
-        // Logout
-        const SizedBox(height: DesignSystem.space4),
-        AccountLogoutCard(authProvider: authProvider),
-      ],
+            // Logout
+            const SizedBox(height: DesignSystem.space4),
+            AccountLogoutCard(authProvider: authProvider),
+          ],
+        );
+      },
     );
   }
 }
@@ -215,6 +246,7 @@ class _MissingUserState extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AccountColors.of(context);
     final l = S.of(context);
+    final canGoBack = !embedded && Navigator.of(context).canPop();
 
     return Center(
       child: ConstrainedBox(
@@ -229,8 +261,7 @@ class _MissingUserState extends StatelessWidget {
                 height: 68,
                 decoration: BoxDecoration(
                   color: c.accentSoft,
-                  borderRadius:
-                      BorderRadius.circular(DesignSystem.radiusXl),
+                  borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
                 ),
                 child: Icon(
                   Icons.person_off_outlined,
@@ -241,6 +272,7 @@ class _MissingUserState extends StatelessWidget {
               const SizedBox(height: DesignSystem.space4),
               Text(
                 l.accountNoInfo,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: DesignSystem.textXl,
                   fontWeight: DesignSystem.weightSemibold,
@@ -257,12 +289,14 @@ class _MissingUserState extends StatelessWidget {
                   height: 1.5,
                 ),
               ),
-              const SizedBox(height: DesignSystem.space5),
-              BovaButton(
-                text: l.accountGoBack,
-                onPressed: () => Navigator.pop(context),
-                isFullWidth: true,
-              ),
+              if (canGoBack) ...[
+                const SizedBox(height: DesignSystem.space5),
+                BovaButton(
+                  text: l.accountGoBack,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  isFullWidth: true,
+                ),
+              ],
             ],
           ),
         ),

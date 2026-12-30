@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/design_system.dart';
@@ -5,15 +6,16 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../discover/services/tmdb_credentials.dart';
 import '../../discover/services/tmdb_service.dart';
 
-/// 设置页里的「TMDB 凭证」区块。
+/// Settings block for TMDB credentials.
 ///
-/// 每个用户可以填自己的 read access token 或 api key；留空则使用开发者
-/// 在 `.env` 里放的默认值。保存后立即生效，不需要重启。
+/// Each user can enter a personal read access token or API key; leaving both
+/// blank keeps the developer defaults from `.env`. Saving takes effect
+/// immediately without restarting the app.
 class TmdbCredentialSettings extends StatefulWidget {
-  /// 当前 Supabase 用户；凭证按这个 ID 隔离在本机。
+  /// Current Supabase user; credentials are isolated per user on this device.
   final String? userId;
 
-  /// 保存成功后的回调（发现页据此刷新）。
+  /// Called after a successful save or clear (the Discover page refreshes).
   final VoidCallback? onSaved;
   final TmdbService? service;
 
@@ -31,11 +33,14 @@ class TmdbCredentialSettings extends StatefulWidget {
 class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
   final _tokenController = TextEditingController();
   final _apiKeyController = TextEditingController();
+  final _tokenFocus = FocusNode();
+  final _apiKeyFocus = FocusNode();
   bool _loaded = false;
   bool _saving = false;
   bool _testing = false;
   bool _obscure = true;
-  String? _status;
+  bool _obscureApiKey = true;
+  _CredentialFeedback? _feedback;
 
   @override
   void initState() {
@@ -58,7 +63,7 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId) {
       _loaded = false;
-      _status = null;
+      _feedback = null;
       _hydrate();
     }
   }
@@ -67,6 +72,8 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
   void dispose() {
     _tokenController.dispose();
     _apiKeyController.dispose();
+    _tokenFocus.dispose();
+    _apiKeyFocus.dispose();
     super.dispose();
   }
 
@@ -74,19 +81,23 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
     final l = S.of(context);
     setState(() {
       _testing = true;
-      _status = null;
+      _feedback = null;
     });
     try {
-      // 直接测试输入值，不先保存，避免错误 key 污染用户配置。
+      // Test the entered values without saving first so a bad key never
+      // replaces the stored credential.
       final result = await (widget.service ?? TmdbService()).testCredentials(
         readAccessToken: _tokenController.text,
         apiKey: _apiKeyController.text,
       );
       if (!mounted) return;
       setState(() {
-        _status = result == null
-            ? l.settingsTmdbTestSuccess
-            : _describeTestResult(l, result);
+        _feedback = _CredentialFeedback(
+          result == null
+              ? l.settingsTmdbTestSuccess
+              : _describeTestResult(l, result),
+          tone: result == null ? _FeedbackTone.success : _FeedbackTone.error,
+        );
       });
     } finally {
       if (mounted) setState(() => _testing = false);
@@ -116,7 +127,7 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
     final l = S.of(context);
     setState(() {
       _saving = true;
-      _status = null;
+      _feedback = null;
     });
     try {
       await TmdbCredentials.save(
@@ -126,14 +137,20 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
       );
       if (!mounted) return;
       setState(() {
-        _status = TmdbCredentials.isConfigured
-            ? l.settingsTmdbSaved
-            : l.settingsTmdbCleared;
+        _feedback = _CredentialFeedback(
+          TmdbCredentials.isConfigured
+              ? l.settingsTmdbSaved
+              : l.settingsTmdbCleared,
+          tone: _FeedbackTone.success,
+        );
       });
       widget.onSaved?.call();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _status = l.settingsTmdbSaveFailed(error.toString()));
+      setState(() => _feedback = _CredentialFeedback(
+            l.settingsTmdbSaveFailed(error.toString()),
+            tone: _FeedbackTone.error,
+          ));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -145,15 +162,18 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
     _apiKeyController.clear();
     setState(() {
       _saving = true;
-      _status = null;
+      _feedback = null;
     });
     try {
       await TmdbCredentials.clear();
       if (!mounted) return;
       setState(() {
-        _status = TmdbCredentials.isConfigured
-            ? l.settingsTmdbClearedWithFallback
-            : l.settingsTmdbCleared;
+        _feedback = _CredentialFeedback(
+          TmdbCredentials.isConfigured
+              ? l.settingsTmdbClearedWithFallback
+              : l.settingsTmdbCleared,
+          tone: _FeedbackTone.success,
+        );
       });
       widget.onSaved?.call();
     } finally {
@@ -161,25 +181,92 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
     }
   }
 
+  void _onApiKeySubmitted() {
+    _apiKeyFocus.unfocus();
+    // If a credential was entered, submit it right away from the keyboard;
+    // an empty pair only clears the fields, so Save keeps its explicit role.
+    final hasInput = _tokenController.text.trim().isNotEmpty ||
+        _apiKeyController.text.trim().isNotEmpty;
+    if (hasInput && !_saving && !_testing) {
+      _save();
+    }
+  }
+
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
+    required String hint,
+    Widget? suffixIcon,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return InputDecoration(
+      hintText: hint,
+      hintMaxLines: 2,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: DesignSystem.space3,
+        vertical: DesignSystem.space3,
+      ),
+      filled: true,
+      fillColor: scheme.onSurface.withValues(alpha: 0.055),
+      suffixIcon: suffixIcon,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+        borderSide: BorderSide(
+          color: scheme.onSurface.withValues(alpha: 0.10),
+        ),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+        borderSide: BorderSide(color: scheme.primary, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _visibilityButton({
+    required bool obscured,
+    required VoidCallback onPressed,
+    String? tooltip,
+  }) {
+    final l = S.of(context);
+    return IconButton(
+      tooltip: tooltip ??
+          (obscured ? l.settingsTmdbShowToken : l.settingsTmdbHideToken),
+      onPressed: onPressed,
+      icon: Icon(
+        obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        size: 20,
+      ),
+      constraints: const BoxConstraints(
+        minWidth: DesignSystem.touchTargetMin,
+        minHeight: DesignSystem.touchTargetMin,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = scheme.onSurface.withValues(alpha: 0.55);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = scheme.onSurfaceVariant;
     final l = S.of(context);
 
     if (!_loaded) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: DesignSystem.space4),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: DesignSystem.space4),
         child: Center(
-          child: SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
+          child: CupertinoActivityIndicator(
+            radius: 10,
+            color: muted,
           ),
         ),
       );
     }
+
+    final busy = _saving || _testing;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,51 +281,56 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
         ),
         const SizedBox(height: DesignSystem.space4),
 
-        // Read Access Token（TMDB v4）
+        // Read Access Token (TMDB v4)
+        _FieldLabel(text: l.settingsTmdbReadToken),
+        const SizedBox(height: DesignSystem.space1),
         TextField(
           controller: _tokenController,
+          focusNode: _tokenFocus,
           obscureText: _obscure,
           autocorrect: false,
           enableSuggestions: false,
-          style: const TextStyle(fontSize: DesignSystem.textSm, height: 1.4),
-          decoration: InputDecoration(
-            labelText: l.settingsTmdbReadToken,
-            hintText: l.settingsTmdbReadTokenHint,
-            isDense: true,
-            filled: true,
-            fillColor: isDark ? scheme.surfaceContainerHighest : Colors.white,
-            suffixIcon: IconButton(
-              tooltip: _obscure ? '显示' : '隐藏',
-              icon: Icon(
-                _obscure
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                size: 18,
-              ),
+          textInputAction: TextInputAction.next,
+          onSubmitted: (_) => _apiKeyFocus.requestFocus(),
+          style: const TextStyle(
+            fontSize: DesignSystem.textBase,
+            height: 1.4,
+          ),
+          decoration: _fieldDecoration(
+            context,
+            hint: l.settingsTmdbReadTokenHint,
+            suffixIcon: _visibilityButton(
+              obscured: _obscure,
               onPressed: () => setState(() => _obscure = !_obscure),
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
             ),
           ),
         ),
-        const SizedBox(height: DesignSystem.space3),
+        const SizedBox(height: DesignSystem.space2),
 
-        // API Key（TMDB v3）
+        // API Key (TMDB v3)
+        _FieldLabel(text: l.settingsTmdbApiKey),
+        const SizedBox(height: DesignSystem.space1),
         TextField(
           controller: _apiKeyController,
-          obscureText: true,
+          focusNode: _apiKeyFocus,
+          obscureText: _obscureApiKey,
           autocorrect: false,
           enableSuggestions: false,
-          style: const TextStyle(fontSize: DesignSystem.textSm, height: 1.4),
-          decoration: InputDecoration(
-            labelText: l.settingsTmdbApiKey,
-            hintText: l.settingsTmdbApiKeyHint,
-            isDense: true,
-            filled: true,
-            fillColor: isDark ? scheme.surfaceContainerHighest : Colors.white,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _onApiKeySubmitted(),
+          style: const TextStyle(
+            fontSize: DesignSystem.textBase,
+            height: 1.4,
+          ),
+          decoration: _fieldDecoration(
+            context,
+            hint: l.settingsTmdbApiKeyHint,
+            suffixIcon: _visibilityButton(
+              obscured: _obscureApiKey,
+              tooltip:
+                  '${_obscureApiKey ? l.settingsTmdbShowToken : l.settingsTmdbHideToken} · ${l.settingsTmdbApiKey}',
+              onPressed: () =>
+                  setState(() => _obscureApiKey = !_obscureApiKey),
             ),
           ),
         ),
@@ -251,30 +343,24 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
               TmdbCredentials.describe(TmdbCredentials.readAccessToken),
         ),
 
-        if (_status != null) ...[
-          const SizedBox(height: DesignSystem.space2),
-          Text(
-            _status!,
-            style: TextStyle(
-              fontSize: DesignSystem.textXs,
-              color: scheme.primary,
-            ),
-          ),
+        if (_feedback != null) ...[
+          const SizedBox(height: DesignSystem.space3),
+          _FeedbackBanner(feedback: _feedback!),
         ],
 
-        const SizedBox(height: DesignSystem.space3),
+        const SizedBox(height: DesignSystem.space4),
         Wrap(
           spacing: DesignSystem.space2,
           runSpacing: DesignSystem.space2,
           alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             OutlinedButton.icon(
-              onPressed: (_saving || _testing) ? null : _testCredentials,
+              onPressed: busy ? null : _testCredentials,
               icon: _testing
-                  ? const SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? CupertinoActivityIndicator(
+                      radius: 8,
+                      color: muted,
                     )
                   : const Icon(Icons.wifi_tethering_outlined, size: 17),
               label: Text(
@@ -282,19 +368,23 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
               ),
             ),
             FilledButton(
-              onPressed: (_saving || _testing) ? null : _save,
+              onPressed: busy ? null : _save,
               child: Text(
                 _saving ? l.settingsTmdbSaving : l.settingsTmdbSaveButton,
               ),
             ),
             IconButton(
               tooltip: l.settingsTmdbClearButton,
-              onPressed: (_saving || _testing) ? null : _clear,
+              onPressed: busy ? null : _clear,
               icon: const Icon(Icons.delete_outline),
+              constraints: const BoxConstraints(
+                minWidth: DesignSystem.touchTargetMin,
+                minHeight: DesignSystem.touchTargetMin,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: DesignSystem.space2),
+        const SizedBox(height: DesignSystem.space3),
         Text(
           l.settingsTmdbSecurity,
           style: TextStyle(
@@ -304,6 +394,83 @@ class _TmdbCredentialSettingsState extends State<TmdbCredentialSettings> {
           ),
         ),
       ],
+    );
+  }
+}
+
+enum _FeedbackTone { success, error }
+
+class _CredentialFeedback {
+  const _CredentialFeedback(this.message, {required this.tone});
+
+  final String message;
+  final _FeedbackTone tone;
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: DesignSystem.textSm,
+          fontWeight: DesignSystem.weightSemibold,
+          color: Theme.of(context).colorScheme.onSurface,
+          height: 1.3,
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackBanner extends StatelessWidget {
+  const _FeedbackBanner({required this.feedback});
+
+  final _CredentialFeedback feedback;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isError = feedback.tone == _FeedbackTone.error;
+    final color = isError ? scheme.error : DesignSystem.success;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: DesignSystem.space3,
+        vertical: DesignSystem.space2,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isError
+                ? Icons.error_outline_rounded
+                : Icons.check_circle_outline_rounded,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: DesignSystem.space2),
+          Expanded(
+            child: Text(
+              feedback.message,
+              style: TextStyle(
+                fontSize: DesignSystem.textSm,
+                color: scheme.onSurface,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -328,18 +495,22 @@ class _StatusLine extends StatelessWidget {
       dot = scheme.error;
       text = S.of(context).settingsTmdbNoCredentials;
     } else if (userProvided) {
-      dot = const Color(0xFF22A06B);
+      dot = DesignSystem.success;
       text = S.of(context).settingsTmdbPersonalCredential(maskedToken);
     } else {
       dot = scheme.primary;
       text = S.of(context).settingsTmdbDefaultCredential;
     }
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+        Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -347,7 +518,8 @@ class _StatusLine extends StatelessWidget {
             text,
             style: TextStyle(
               fontSize: DesignSystem.textXs,
-              color: scheme.onSurface.withValues(alpha: 0.65),
+              color: scheme.onSurfaceVariant,
+              height: 1.4,
             ),
           ),
         ),

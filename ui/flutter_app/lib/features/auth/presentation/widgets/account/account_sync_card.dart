@@ -5,8 +5,8 @@ import '../../../../../core/theme/design_system.dart';
 import '../../../../../core/widgets/bova_button.dart';
 import '../../../../../core/widgets/bova_text_field.dart';
 import '../../../../../l10n/generated/app_localizations.dart';
-import '../../providers/auth_provider.dart';
 import '../../pages/pricing_page.dart';
+import '../../providers/auth_provider.dart';
 import 'account_theme.dart';
 
 /// Cloud sync card — shows sync status and enable button.
@@ -28,9 +28,17 @@ class AccountSyncCard extends StatelessWidget {
 
         final subtitle = isSyncEnabled
             ? l.accountSyncEnabledDesc
-            : (isPro ? l.accountSyncDisabledProDesc : l.accountSyncDisabledFreeDesc);
+            : (isPro
+                ? l.accountSyncDisabledProDesc
+                : l.accountSyncDisabledFreeDesc);
+
+        final proBadgeColor =
+            c.isDark ? DesignSystem.accent400 : DesignSystem.accent700;
+        final successColor =
+            c.isDark ? const Color(0xFF34D399) : DesignSystem.success;
 
         return AccountSurfacePanel(
+          boxShadow: c.isDark ? const [] : DesignSystem.shadowSm,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -40,33 +48,59 @@ class AccountSyncCard extends StatelessWidget {
                     : Icons.cloud_outlined,
                 title: l.accountSyncTitle,
                 subtitle: subtitle,
-                iconColor: isSyncEnabled ? DesignSystem.success : c.accent,
+                iconColor: isSyncEnabled ? successColor : c.accent,
                 iconBackground: isSyncEnabled
-                    ? DesignSystem.success.withValues(alpha: 0.12)
+                    ? successColor.withValues(
+                        alpha: c.isDark ? 0.16 : 0.12,
+                      )
                     : c.accentSoft,
-                trailing: !isPro
+                trailing: isSyncEnabled
                     ? Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: DesignSystem.space2,
-                          vertical: 2,
+                          horizontal: DesignSystem.space2 + 2,
+                          vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: DesignSystem.warning.withValues(alpha: 0.12),
+                          color: successColor.withValues(
+                            alpha: c.isDark ? 0.16 : 0.12,
+                          ),
                           borderRadius:
                               BorderRadius.circular(DesignSystem.radiusFull),
                         ),
-                        child: const Text(
-                          'Pro',
+                        child: Text(
+                          l.accountSyncEnabled,
                           style: TextStyle(
                             fontSize: DesignSystem.textXs,
                             fontWeight: DesignSystem.weightSemibold,
-                            color: DesignSystem.warning,
+                            color: successColor,
                           ),
                         ),
                       )
-                    : null,
+                    : (!isPro
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: DesignSystem.space2 + 2,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: DesignSystem.accent500.withValues(
+                                alpha: c.isDark ? 0.18 : 0.14,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                DesignSystem.radiusFull,
+                              ),
+                            ),
+                            child: Text(
+                              'Pro',
+                              style: TextStyle(
+                                fontSize: DesignSystem.textXs,
+                                fontWeight: DesignSystem.weightSemibold,
+                                color: proBadgeColor,
+                              ),
+                            ),
+                          )
+                        : null),
               ),
-              const SizedBox(height: DesignSystem.space4),
               if (!isSyncEnabled) ...[
                 const SizedBox(height: DesignSystem.space4),
                 BovaButton(
@@ -101,15 +135,42 @@ class AccountSyncCard extends StatelessWidget {
     final passwordController = TextEditingController();
     bool isSubmitting = false;
 
+    Future<void> submit(
+      BuildContext dialogContext,
+      StateSetter setDialogState,
+    ) async {
+      final password = passwordController.text.trim();
+      if (password.isEmpty) {
+        final scheme = Theme.of(dialogContext).colorScheme;
+        ScaffoldMessenger.of(dialogContext).showSnackBar(
+          SnackBar(
+            content: Text(
+              l.accountPasswordRequired,
+              style: TextStyle(color: scheme.onError),
+            ),
+            backgroundColor: scheme.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      setDialogState(() => isSubmitting = true);
+      final success = await authProvider.enableSyncWithPassword(password);
+      if (!dialogContext.mounted) return;
+      Navigator.pop(dialogContext, success);
+    }
+
     final enabled = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
-          builder: (context, setState) {
+          builder: (context, setDialogState) {
+            final scheme = Theme.of(context).colorScheme;
             return AlertDialog(
               backgroundColor: c.panel,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+                side: BorderSide(color: c.panelBorder),
               ),
               title: Text(
                 l.accountEnableSyncTitle,
@@ -118,30 +179,38 @@ class AccountSyncCard extends StatelessWidget {
                   fontWeight: DesignSystem.weightSemibold,
                 ),
               ),
-              content: SizedBox(
-                width: 420,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l.accountEnableSyncMessage,
-                      style: TextStyle(
-                        fontSize: DesignSystem.textSm,
-                        color: c.textSecondary,
-                        height: 1.5,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l.accountEnableSyncMessage,
+                        style: TextStyle(
+                          fontSize: DesignSystem.textSm,
+                          color: c.textSecondary,
+                          height: 1.5,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: DesignSystem.space4),
-                    BovaTextField(
-                      controller: passwordController,
-                      label: l.accountPasswordLabel,
-                      hint: l.accountPasswordHint,
-                      prefixIcon: Icons.lock_outline,
-                      obscureText: true,
-                      enabled: !isSubmitting,
-                    ),
-                  ],
+                      const SizedBox(height: DesignSystem.space4),
+                      BovaTextField(
+                        controller: passwordController,
+                        label: l.accountPasswordLabel,
+                        hint: l.accountPasswordHint,
+                        prefixIcon: Icons.lock_outline,
+                        obscureText: true,
+                        enabled: !isSubmitting,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) {
+                          if (!isSubmitting) {
+                            submit(dialogContext, setDialogState);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
               actions: [
@@ -157,31 +226,14 @@ class AccountSyncCard extends StatelessWidget {
                 FilledButton(
                   onPressed: isSubmitting
                       ? null
-                      : () async {
-                          final password = passwordController.text.trim();
-                          if (password.isEmpty) {
-                            ScaffoldMessenger.of(dialogContext).showSnackBar(
-                              SnackBar(
-                                content: Text(l.accountPasswordRequired),
-                                backgroundColor: DesignSystem.error,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                            return;
-                          }
-                          setState(() => isSubmitting = true);
-                          final success = await authProvider
-                              .enableSyncWithPassword(password);
-                          if (!dialogContext.mounted) return;
-                          Navigator.pop(dialogContext, success);
-                        },
+                      : () => submit(dialogContext, setDialogState),
                   child: isSubmitting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: scheme.onPrimary,
                           ),
                         )
                       : Text(l.accountEnableSyncButton),
@@ -196,19 +248,30 @@ class AccountSyncCard extends StatelessWidget {
     passwordController.dispose();
     if (!context.mounted) return;
 
+    final scheme = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
     if (enabled == true) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(l.accountSyncEnabledSuccess),
-        backgroundColor: DesignSystem.neutral900,
-        behavior: SnackBarBehavior.floating,
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            l.accountSyncEnabledSuccess,
+            style: TextStyle(color: scheme.onInverseSurface),
+          ),
+          backgroundColor: scheme.inverseSurface,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     } else if (enabled == false) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(l.accountSyncEnableFailed),
-        backgroundColor: DesignSystem.error,
-        behavior: SnackBarBehavior.floating,
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            l.accountSyncEnableFailed,
+            style: TextStyle(color: scheme.onError),
+          ),
+          backgroundColor: scheme.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 }

@@ -4,139 +4,149 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/design_system.dart';
-
-const Color authWorkspaceAccent = DesignSystem.brandPrimary;
-const Color authWorkspaceAccentSoft = DesignSystem.brandPrimaryLight;
-const Color authWorkspaceCanvas = Color(0xFFF1F3F6);
-const Color authWorkspacePanel = Colors.white;
-const Color authWorkspacePanelBorder = Color(0xFFE7EAF0);
+import '../../../../core/widgets/bova_brand_mark.dart';
+import '../../../../l10n/generated/app_localizations.dart';
 
 class AuthWorkspaceScaffold extends StatelessWidget {
   const AuthWorkspaceScaffold({
     super.key,
-    required this.eyebrow,
     required this.title,
     required this.subtitle,
-    required this.icon,
     required this.child,
-    this.heroGraphic,
-    this.facts = const [],
+    this.icon,
     this.showBackButton = true,
   });
 
-  final String eyebrow;
   final String title;
   final String subtitle;
-  final IconData icon;
   final Widget child;
-  final Widget? heroGraphic;
-  final List<AuthWorkspaceFact> facts;
+  final IconData? icon;
   final bool showBackButton;
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = DesignSystem.isMobile(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final isDesktop =
         !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
-
+    final narrow = MediaQuery.sizeOf(context).width < 540;
+    final panel = theme.cardTheme.color ?? scheme.surface;
     return Scaffold(
-      backgroundColor: authWorkspaceCanvas,
+      backgroundColor: scheme.surface,
       appBar: !isDesktop && showBackButton
-          ? AppBar(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              leading: IconButton(
-                icon: const Icon(
-                  Icons.arrow_back_rounded,
-                  color: DesignSystem.neutral900,
-                  size: 20,
-                ),
-                onPressed: () => Navigator.maybePop(context),
-              ),
-            )
+          ? AppBar(backgroundColor: scheme.surface, leading: const BackButton())
           : null,
-      body: Column(
-        children: [
-          if (isDesktop) _AuthDesktopWindowBar(showBackButton: showBackButton),
-          Expanded(
-            child: Stack(
-              children: [
-                if (isDesktop)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onPanStart: (_) async {
-                        await windowManager.startDragging();
-                      },
-                      onDoubleTap: () async {
-                        final isMaximized = await windowManager.isMaximized();
-                        if (isMaximized) {
-                          await windowManager.unmaximize();
-                        } else {
-                          await windowManager.maximize();
-                        }
-                      },
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                SafeArea(
-                  top: false,
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        isMobile ? DesignSystem.space4 : DesignSystem.space6,
-                        showBackButton && !isDesktop
-                            ? DesignSystem.space2
-                            : DesignSystem.space6,
-                        isMobile ? DesignSystem.space4 : DesignSystem.space6,
-                        DesignSystem.space8,
-                      ),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1120),
-                        child: isMobile
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _HeroPanel(
-                                    eyebrow: eyebrow,
-                                    title: title,
-                                    subtitle: subtitle,
-                                    icon: icon,
-                                    heroGraphic: heroGraphic,
-                                    facts: facts,
-                                  ),
-                                  const SizedBox(height: DesignSystem.space5),
-                                  child,
-                                ],
-                              )
-                            : Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    flex: 11,
-                                    child: _HeroPanel(
-                                      eyebrow: eyebrow,
-                                      title: title,
-                                      subtitle: subtitle,
-                                      icon: icon,
-                                      heroGraphic: heroGraphic,
-                                      facts: facts,
-                                    ),
-                                  ),
-                                  const SizedBox(width: DesignSystem.space5),
-                                  Expanded(flex: 9, child: child),
-                                ],
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -0.55),
+            radius: 0.95,
+            colors: [
+              Color.alphaBlend(
+                  scheme.primary.withValues(alpha: 0.07), scheme.surface),
+              scheme.surface
+            ],
           ),
-        ],
+        ),
+        child: Column(
+          children: [
+            if (isDesktop)
+              _AuthDesktopWindowBar(showBackButton: showBackButton),
+            Expanded(
+              child: Stack(
+                children: [
+                  if (isDesktop)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onPanStart: (_) => windowManager.startDragging(),
+                        onDoubleTap: () async {
+                          if (await windowManager.isMaximized()) {
+                            await windowManager.unmaximize();
+                          } else {
+                            await windowManager.maximize();
+                          }
+                        },
+                      ),
+                    ),
+                  SafeArea(
+                    top: !isDesktop && !showBackButton,
+                    child: Center(
+                      child: SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: EdgeInsets.fromLTRB(
+                            narrow ? 22 : 32, 20, narrow ? 22 : 32, 40),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: 1),
+                          duration: DesignSystem.motion(
+                              context, DesignSystem.durationSlow),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, value, child) =>
+                              Transform.translate(
+                            offset: Offset(0, 10 * (1 - value)),
+                            child: Opacity(opacity: value, child: child),
+                          ),
+                          child: Container(
+                            constraints: const BoxConstraints(maxWidth: 440),
+                            padding: narrow
+                                ? EdgeInsets.zero
+                                : const EdgeInsets.fromLTRB(36, 34, 36, 22),
+                            decoration: narrow
+                                ? null
+                                : BoxDecoration(
+                                    borderRadius: BorderRadius.circular(28),
+                                    color: panel,
+                                    border: Border.all(
+                                        color: scheme.onSurface
+                                            .withValues(alpha: 0.07),
+                                        width: 0.5),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                            alpha: scheme.brightness ==
+                                                    Brightness.dark
+                                                ? 0.20
+                                                : 0.07),
+                                        blurRadius: 36,
+                                        offset: const Offset(0, 14),
+                                      )
+                                    ],
+                                  ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Center(
+                                  child: icon == null
+                                      ? const BovaBrandMark(size: 80)
+                                      : Icon(icon,
+                                          size: 48, color: scheme.primary),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(title,
+                                    style: theme.textTheme.displayMedium,
+                                    textAlign: TextAlign.center),
+                                const SizedBox(height: 6),
+                                Text(subtitle,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                        color: scheme.onSurfaceVariant)),
+                                const SizedBox(height: 26),
+                                AutofillGroup(child: child),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -206,14 +216,8 @@ class _AuthDesktopWindowBarState extends State<_AuthDesktopWindowBar>
     final showWindowControls =
         !kIsWeb && (Platform.isWindows || Platform.isLinux);
 
-    return Container(
-      height: 54,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(
-          bottom: BorderSide(color: authWorkspacePanelBorder),
-        ),
-      ),
+    return SizedBox(
+      height: 46,
       child: Row(
         children: [
           Expanded(
@@ -230,33 +234,17 @@ class _AuthDesktopWindowBarState extends State<_AuthDesktopWindowBar>
                 ),
                 child: Row(
                   children: [
-                    if (widget.showBackButton)
-                      IconButton(
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
-                          color: DesignSystem.neutral900,
-                          size: 18,
-                        ),
-                        onPressed: () => Navigator.maybePop(context),
-                      )
-                    else
-                      const SizedBox(width: 12),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'BovaPlayer',
-                      style: TextStyle(
-                        fontSize: DesignSystem.textSm,
-                        fontWeight: DesignSystem.weightSemibold,
-                        color: DesignSystem.neutral900,
-                      ),
-                    ),
+                    if (widget.showBackButton) const BackButton(),
                   ],
                 ),
               ),
             ),
           ),
           if (showWindowControls) ...[
-            const _AuthDesktopWindowControls(),
+            _AuthDesktopWindowControls(
+              isMaximized: _isMaximized,
+              onToggleMaximize: _toggleMaximize,
+            ),
             const SizedBox(width: 8),
           ],
         ],
@@ -266,34 +254,75 @@ class _AuthDesktopWindowBarState extends State<_AuthDesktopWindowBar>
 }
 
 class _AuthDesktopWindowControls extends StatelessWidget {
-  const _AuthDesktopWindowControls();
+  const _AuthDesktopWindowControls({
+    required this.isMaximized,
+    required this.onToggleMaximize,
+  });
+
+  final bool isMaximized;
+  final Future<void> Function() onToggleMaximize;
 
   @override
   Widget build(BuildContext context) {
+    final l = S.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final isCyberpunk = isDark && scheme.primary == AppTheme.cyberNeon;
+    final isSweetie = !isDark && scheme.primary == AppTheme.sweetieHotPink;
+    final isSpecial = isCyberpunk || isSweetie;
+    final specialAccent =
+        isSweetie ? AppTheme.sweetieHotPink : AppTheme.cyberNeon;
+
+    final iconColor = isSpecial
+        ? specialAccent.withValues(alpha: 0.6)
+        : isDark
+            ? const Color(0xFF8888A0)
+            : DesignSystem.neutral700;
+    final hoverBg = isSpecial
+        ? specialAccent.withValues(alpha: 0.1)
+        : isDark
+            ? const Color(0xFF2A2A30)
+            : const Color(0xFFF4F5F7);
+    final hoverIconColor = isSpecial
+        ? specialAccent
+        : isDark
+            ? const Color(0xFFF0F0F2)
+            : DesignSystem.neutral900;
+    final closeColor = isCyberpunk
+        ? AppTheme.cyberPink
+        : isSweetie
+            ? AppTheme.sweetieHotPink
+            : scheme.primary;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         _AuthWindowActionButton(
           icon: Icons.minimize_rounded,
+          tooltip: l.windowMinimize,
+          iconColor: iconColor,
+          hoverColor: hoverBg,
+          hoverIconColor: hoverIconColor,
           onPressed: () => windowManager.minimize(),
         ),
         const SizedBox(width: 8),
         _AuthWindowActionButton(
-          icon: Icons.crop_square_rounded,
-          onPressed: () async {
-            final isMaximized = await windowManager.isMaximized();
-            if (isMaximized) {
-              await windowManager.unmaximize();
-            } else {
-              await windowManager.maximize();
-            }
-          },
+          icon: isMaximized
+              ? Icons.filter_none_rounded
+              : Icons.crop_square_rounded,
+          tooltip: isMaximized ? l.windowRestore : l.windowMaximize,
+          iconColor: iconColor,
+          hoverColor: hoverBg,
+          hoverIconColor: hoverIconColor,
+          onPressed: onToggleMaximize,
         ),
         const SizedBox(width: 8),
         _AuthWindowActionButton(
           icon: Icons.close_rounded,
-          hoverColor: authWorkspaceAccent,
-          iconColor: authWorkspaceAccent,
+          tooltip: l.windowClose,
+          hoverColor: closeColor,
+          iconColor: closeColor,
           hoverIconColor: Colors.white,
           onPressed: () => windowManager.close(),
         ),
@@ -305,13 +334,15 @@ class _AuthDesktopWindowControls extends StatelessWidget {
 class _AuthWindowActionButton extends StatefulWidget {
   const _AuthWindowActionButton({
     required this.icon,
+    required this.tooltip,
     required this.onPressed,
-    this.iconColor = DesignSystem.neutral700,
-    this.hoverColor = const Color(0xFFF4F5F7),
-    this.hoverIconColor = DesignSystem.neutral900,
+    required this.iconColor,
+    required this.hoverColor,
+    required this.hoverIconColor,
   });
 
   final IconData icon;
+  final String tooltip;
   final Future<void> Function() onPressed;
   final Color iconColor;
   final Color hoverColor;
@@ -330,61 +361,28 @@ class _AuthWindowActionButtonState extends State<_AuthWindowActionButton> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: _hovered ? widget.hoverColor : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
+      child: Tooltip(
+        message: widget.tooltip,
+        child: Material(
+          color: _hovered ? widget.hoverColor : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
-          onTap: widget.onPressed,
-          child: SizedBox(
-            width: 36,
-            height: 36,
-            child: Icon(
-              widget.icon,
-              size: 18,
-              color: _hovered ? widget.hoverIconColor : widget.iconColor,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: widget.onPressed,
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Icon(
+                widget.icon,
+                size: 18,
+                color: _hovered ? widget.hoverIconColor : widget.iconColor,
+              ),
             ),
           ),
         ),
       ),
     );
   }
-}
-
-class AuthWorkspacePanel extends StatelessWidget {
-  const AuthWorkspacePanel({
-    super.key,
-    required this.child,
-    this.padding = const EdgeInsets.all(DesignSystem.space6),
-    this.backgroundColor = authWorkspacePanel,
-    this.borderColor = authWorkspacePanelBorder,
-  });
-
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final Color backgroundColor;
-  final Color borderColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
-        border: Border.all(color: borderColor),
-        boxShadow: DesignSystem.shadowSm,
-      ),
-      child: child,
-    );
-  }
-}
-
-class AuthWorkspaceFact {
-  const AuthWorkspaceFact({required this.label, required this.value});
-
-  final String label;
-  final String value;
 }
 
 class AuthWorkspaceFooterLink extends StatelessWidget {
@@ -411,9 +409,9 @@ class AuthWorkspaceFooterLink extends StatelessWidget {
         Text(
           label,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: DesignSystem.textSm,
-            color: DesignSystem.neutral600,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
         TextButton(
@@ -421,7 +419,7 @@ class AuthWorkspaceFooterLink extends StatelessWidget {
           style: TextButton.styleFrom(
             padding:
                 const EdgeInsets.symmetric(horizontal: DesignSystem.space2),
-            minimumSize: Size.zero,
+            minimumSize: const Size(44, 44),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           child: Text(
@@ -429,210 +427,10 @@ class AuthWorkspaceFooterLink extends StatelessWidget {
             style: const TextStyle(
               fontSize: DesignSystem.textSm,
               fontWeight: DesignSystem.weightSemibold,
-              color: authWorkspaceAccent,
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _HeroPanel extends StatelessWidget {
-  const _HeroPanel({
-    required this.eyebrow,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.heroGraphic,
-    required this.facts,
-  });
-
-  final String eyebrow;
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Widget? heroGraphic;
-  final List<AuthWorkspaceFact> facts;
-
-  @override
-  Widget build(BuildContext context) {
-    final compactHero = eyebrow.isEmpty &&
-        subtitle.isEmpty &&
-        facts.isEmpty &&
-        heroGraphic != null;
-
-    return AuthWorkspacePanel(
-      padding: EdgeInsets.zero,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
-          gradient: LinearGradient(
-            colors: [
-              Colors.white,
-              authWorkspaceAccentSoft.withValues(alpha: 0.58),
-              const Color(0xFFFFFBEB),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(DesignSystem.space6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (eyebrow.isNotEmpty) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: DesignSystem.space3,
-                    vertical: DesignSystem.space1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: authWorkspaceAccentSoft,
-                    borderRadius:
-                        BorderRadius.circular(DesignSystem.radiusFull),
-                  ),
-                  child: Text(
-                    eyebrow,
-                    style: const TextStyle(
-                      fontSize: DesignSystem.textXs,
-                      fontWeight: DesignSystem.weightSemibold,
-                      color: authWorkspaceAccent,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: DesignSystem.space5),
-              ],
-              if (compactHero)
-                Row(
-                  children: [
-                    Container(
-                      width: 68,
-                      height: 68,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.94),
-                        borderRadius:
-                            BorderRadius.circular(DesignSystem.radiusXl),
-                        border: Border.all(color: authWorkspacePanelBorder),
-                      ),
-                      child: heroGraphic,
-                    ),
-                    const SizedBox(width: DesignSystem.space4),
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 34,
-                          fontWeight: DesignSystem.weightBold,
-                          color: DesignSystem.neutral900,
-                          letterSpacing: 0,
-                          height: 1.0,
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              else ...[
-                Container(
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.94),
-                    borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-                    border: Border.all(color: authWorkspacePanelBorder),
-                  ),
-                  child: heroGraphic ??
-                      Icon(icon, size: 30, color: authWorkspaceAccent),
-                ),
-                const SizedBox(height: DesignSystem.space5),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 34,
-                    fontWeight: DesignSystem.weightBold,
-                    color: DesignSystem.neutral900,
-                    letterSpacing: 0,
-                    height: 1.0,
-                  ),
-                ),
-              ],
-              if (subtitle.isNotEmpty) ...[
-                const SizedBox(height: DesignSystem.space3),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: DesignSystem.textSm,
-                    color: DesignSystem.neutral600,
-                    height: 1.7,
-                  ),
-                ),
-              ],
-              if (facts.isNotEmpty) ...[
-                const SizedBox(height: DesignSystem.space5),
-                Wrap(
-                  spacing: DesignSystem.space3,
-                  runSpacing: DesignSystem.space3,
-                  children: facts
-                      .map(
-                        (fact) => _FactPill(
-                          label: fact.label,
-                          value: fact.value,
-                        ),
-                      )
-                      .toList(),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FactPill extends StatelessWidget {
-  const _FactPill({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minWidth: 150),
-      padding: const EdgeInsets.symmetric(
-        horizontal: DesignSystem.space3,
-        vertical: DesignSystem.space3,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-        border: Border.all(color: authWorkspacePanelBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: DesignSystem.textXs,
-              color: DesignSystem.neutral500,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: DesignSystem.textSm,
-              fontWeight: DesignSystem.weightSemibold,
-              color: DesignSystem.neutral900,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

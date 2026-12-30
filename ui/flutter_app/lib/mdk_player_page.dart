@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +11,7 @@ import 'package:fvp/fvp.dart'; // MDK plugin
 import 'package:fvp/mdk.dart' as mdk;
 import 'package:video_player/video_player.dart';
 import 'dart:io' show Directory, File, Platform;
+import 'core/theme/design_system.dart';
 import 'player/playback_request.dart';
 import 'player/playback_session.dart';
 import 'player/player_config.dart';
@@ -77,6 +79,22 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
   VideoPlayerController? _controller;
   static const _networkSpeedChannel =
       MethodChannel('com.bovaplayer/network_speed');
+  static const Color _hudSurface = Color(0xFF16161A);
+  static const Color _hudRoseFill = DesignSystem.brandPrimary;
+  static const Color _hudRoseAccent = Color(0xFFFF4766);
+  static const Color _hudEmerald = Color(0xFF34D399);
+  static const Color _hudEmeraldSoft = Color(0xFF6EE7B7);
+  static const Color _hudCyan = Color(0xFF38BDF8);
+  static const Color _hudCyanSoft = Color(0xFF7DD3FC);
+  static const Color _hudError = Color(0xFFF87171);
+
+  bool get _isMultiThreadProxied {
+    final uri = Uri.tryParse(_request.url);
+    if (uri == null) return false;
+    if (uri.host != '127.0.0.1' && uri.host != 'localhost') return false;
+    final seg = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
+    return seg == 'quark' || seg == 'lazy';
+  }
   static bool _mdkInitialized = false; // 全局标记，避免重复初始化
   static bool? _lastRegisteredHwDecode;
 
@@ -1555,32 +1573,38 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   void _openDanmakuSettingsDialog() {
     _hideTimer?.cancel();
-    showDialog(
+    showDialog<void>(
       context: context,
-      barrierColor: Colors.black54,
-      builder: (dialogContext) => GestureDetector(
-        onTap: () => Navigator.pop(dialogContext),
-        child: Material(
-          color: Colors.transparent,
-          child: Center(
-            child: GestureDetector(
-              onTap: () {},
-              child: Container(
-                constraints: BoxConstraints(
-                  maxWidth: (MediaQuery.of(dialogContext).size.width - 64)
-                      .clamp(280.0, 460.0),
-                  maxHeight: MediaQuery.of(dialogContext).size.height - 120,
-                ),
-                child: SingleChildScrollView(
-                  child: DanmakuSettingsPanel(
-                    controller: _danmakuController,
+      barrierColor: Colors.black.withValues(alpha: 0.56),
+      builder: (dialogContext) {
+        final screen = MediaQuery.sizeOf(dialogContext);
+        final maxWidth = (screen.width - 32).clamp(260.0, 440.0);
+        final maxHeight = (screen.height - 32).clamp(220.0, 640.0);
+        return GestureDetector(
+          onTap: () => Navigator.pop(dialogContext),
+          child: Material(
+            color: Colors.transparent,
+            child: SafeArea(
+              child: Center(
+                child: GestureDetector(
+                  onTap: () {},
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: maxWidth,
+                      maxHeight: maxHeight,
+                    ),
+                    child: SingleChildScrollView(
+                      child: DanmakuSettingsPanel(
+                        controller: _danmakuController,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ).then((_) => _startHideTimer());
   }
 
@@ -1830,25 +1854,55 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                       ),
                     )
                   else if (_isInitializing && _errorMessage == null)
-                    const Center(
-                        child: CircularProgressIndicator(color: Colors.white))
+                    _buildBufferingIndicator()
                   else if (_errorMessage != null)
                     Center(
                       child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.error_outline,
-                                color: Colors.red, size: 48),
-                            const SizedBox(height: 16),
-                            Text(
-                              _errorMessage!,
-                              style:
-                                  const TextStyle(color: Colors.red, fontSize: 14),
-                              textAlign: TextAlign.center,
+                        padding: const EdgeInsets.all(32.0),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 18,
                             ),
-                          ],
+                            decoration: BoxDecoration(
+                              color: _hudSurface.withValues(alpha: 0.90),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: _hudError.withValues(alpha: 0.30),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: _hudError.withValues(alpha: 0.14),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.error_outline_rounded,
+                                    color: _hudError,
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  _errorMessage!,
+                                  style: const TextStyle(
+                                    color: _hudError,
+                                    fontSize: 13.5,
+                                    height: 1.45,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1963,7 +2017,7 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
                   if (_isTempBoostSpeed)
                     Positioned(
-                      top: 56,
+                      top: 60,
                       left: 0,
                       right: 0,
                       child: IgnorePointer(
@@ -1974,16 +2028,28 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: Colors.white24),
+                              color: _hudSurface.withValues(alpha: 0.86),
+                              borderRadius: BorderRadius.circular(
+                                DesignSystem.radiusFull,
+                              ),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.14),
+                                width: 0.8,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.32),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const Icon(
                                   Icons.fast_forward_rounded,
-                                  color: Colors.amberAccent,
+                                  color: DesignSystem.accent400,
                                   size: 16,
                                 ),
                                 const SizedBox(width: 6),
@@ -1993,6 +2059,9 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                                     color: Colors.white,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                               ],
@@ -2029,7 +2098,12 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                     ),
 
                   if (_activeSubtitleText.isNotEmpty)
-                    Positioned(
+                    AnimatedPositioned(
+                      duration: DesignSystem.motion(
+                        context,
+                        DesignSystem.durationNormal,
+                      ),
+                      curve: DesignSystem.easeOutQuart,
                       left: 32,
                       right: 32,
                       bottom: _showControls && !_isLocked ? 128 : 34,
@@ -2041,8 +2115,8 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.56),
-                              borderRadius: BorderRadius.circular(8),
+                              color: Colors.black.withValues(alpha: 0.62),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
                               _activeSubtitleText,
@@ -2066,61 +2140,110 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                       ),
                     ),
 
-                  if (_showControls &&
-                      _errorMessage == null &&
-                      !_isLocked &&
+                  if (_errorMessage == null &&
                       !_isInitializing &&
                       _controller != null)
-                    _buildControls(),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        ignoring: !(_showControls && !_isLocked),
+                        child: AnimatedOpacity(
+                          opacity: (_showControls && !_isLocked) ? 1.0 : 0.0,
+                          duration: DesignSystem.motion(
+                            context,
+                            DesignSystem.durationNormal,
+                          ),
+                          curve: DesignSystem.easeOutQuart,
+                          child: _buildControls(),
+                        ),
+                      ),
+                    ),
 
                   // 缓冲加载动画（放在最上层，确保不被遮挡）
-                  if (_errorMessage == null && (_forceShowBuffering ||
-                      (_controller != null &&
-                          _controller!.value.isInitialized &&
-                          _controller!.value.isBuffering)))
+                  if (_errorMessage == null &&
+                      (_forceShowBuffering ||
+                          (_controller != null &&
+                              _controller!.value.isInitialized &&
+                              _controller!.value.isBuffering)))
                     _buildBufferingIndicator(),
 
                   // 初始化/解码失败时也保留可用退出，错误不被旧画面/无限spinner遮住。
                   if (_isInitializing || _errorMessage != null)
                     Positioned(
-                      top: 16,
-                      left: 16,
-                      child: SafeArea(child: IconButton(
-                        key: const ValueKey('mdk-status-exit'),
-                        tooltip: '退出播放',
-                        onPressed: () => unawaited(_closePlayerWindow()),
-                        icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      )),
+                      top: 12,
+                      left: 12,
+                      child: SafeArea(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: _hudSurface.withValues(alpha: 0.72),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: IconButton(
+                            key: const ValueKey('mdk-status-exit'),
+                            tooltip: '退出播放',
+                            onPressed: () => unawaited(_closePlayerWindow()),
+                            style: IconButton.styleFrom(
+                              shape: const CircleBorder(),
+                              hoverColor: Colors.white.withValues(alpha: 0.14),
+                              focusColor: Colors.white.withValues(alpha: 0.20),
+                            ),
+                            icon: const Icon(
+                              CupertinoIcons.chevron_back,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
 
                   if (!isDesktop && (_isLocked ? _showLockButton : _showControls))
                     Positioned(
                       left: 16,
-                      top: MediaQuery.of(context).size.height / 2 - 24,
-                      child: IconButton(
-                        tooltip: _isLocked ? '解锁屏幕' : '锁定屏幕',
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.black.withValues(alpha: 0.42),
+                      top: MediaQuery.sizeOf(context).height / 2 - 22,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: _hudSurface.withValues(alpha: 0.74),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _isLocked
+                                ? _hudRoseAccent.withValues(alpha: 0.45)
+                                : Colors.white.withValues(alpha: 0.14),
+                            width: 0.8,
+                          ),
                         ),
-                        icon: Icon(
-                          _isLocked ? Icons.lock : Icons.lock_open,
-                          color: Colors.white,
-                          size: 24,
+                        child: IconButton(
+                          tooltip: _isLocked ? '解锁屏幕' : '锁定屏幕',
+                          style: IconButton.styleFrom(
+                            shape: const CircleBorder(),
+                            hoverColor: Colors.white.withValues(alpha: 0.14),
+                            focusColor: Colors.white.withValues(alpha: 0.20),
+                          ),
+                          icon: Icon(
+                            _isLocked
+                                ? Icons.lock_rounded
+                                : Icons.lock_open_rounded,
+                            color: _isLocked ? _hudRoseAccent : Colors.white,
+                            size: 21,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _isLocked = !_isLocked;
+                              if (_isLocked) {
+                                _showControls = false;
+                                _revealLockButtonTemporarily();
+                              } else {
+                                _lockHideTimer?.cancel();
+                                _showLockButton = false;
+                                _showControls = true;
+                                _startHideTimer();
+                              }
+                            });
+                          },
                         ),
-                        onPressed: () {
-                          setState(() {
-                            _isLocked = !_isLocked;
-                            if (_isLocked) {
-                              _showControls = false;
-                              _revealLockButtonTemporarily();
-                            } else {
-                              _lockHideTimer?.cancel();
-                              _showLockButton = false;
-                              _showControls = true;
-                              _startHideTimer();
-                            }
-                          });
-                        },
                       ),
                     ),
                 ],
@@ -2132,32 +2255,142 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
     );
   }
 
-  Widget _buildControls() {
-    return Positioned.fill(
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.black.withOpacity(0.7),
-              Colors.transparent,
-              Colors.transparent,
-              Colors.black.withOpacity(0.7),
+  Widget _buildHudIconButton({
+    Key? key,
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+    Color? color,
+    double iconSize = 20,
+    bool active = false,
+    Color? activeColor,
+    Color? hoverColor,
+  }) {
+    final resolvedActive = activeColor ?? _hudRoseAccent;
+    final resolvedColor = active
+        ? resolvedActive
+        : (color ?? Colors.white.withValues(alpha: 0.88));
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: active
+            ? resolvedActive.withValues(alpha: 0.16)
+            : Colors.transparent,
+        hoverColor: hoverColor ?? Colors.white.withValues(alpha: 0.14),
+        focusColor: Colors.white.withValues(alpha: 0.20),
+        highlightColor: Colors.white.withValues(alpha: 0.16),
+        disabledForegroundColor: Colors.white30,
+        minimumSize: const Size(36, 36),
+        padding: const EdgeInsets.all(6),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: active
+              ? BorderSide(
+                  color: resolvedActive.withValues(alpha: 0.36),
+                  width: 0.8,
+                )
+              : BorderSide.none,
+        ),
+      ),
+      icon: Icon(
+        icon,
+        color: onPressed != null ? resolvedColor : Colors.white30,
+        size: iconSize,
+      ),
+    );
+  }
+
+  Widget _buildHudChipButton({
+    Key? key,
+    required String label,
+    IconData? icon,
+    VoidCallback? onPressed,
+    bool active = false,
+    bool tabular = false,
+  }) {
+    final textColor =
+        active ? _hudRoseAccent : Colors.white.withValues(alpha: 0.92);
+    return Material(
+      key: key,
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+        hoverColor: Colors.white.withValues(alpha: 0.13),
+        focusColor: Colors.white.withValues(alpha: 0.18),
+        child: AnimatedContainer(
+          duration: DesignSystem.motion(context),
+          curve: DesignSystem.easeOutQuart,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: active
+                ? _hudRoseFill.withValues(alpha: 0.18)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+            border: active
+                ? Border.all(
+                    color: _hudRoseAccent.withValues(alpha: 0.42),
+                    width: 0.8,
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 16,
+                  color: onPressed != null ? textColor : Colors.white38,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: onPressed != null ? textColor : Colors.white38,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures:
+                      tabular ? const [FontFeature.tabularFigures()] : null,
+                ),
+              ),
             ],
-            stops: const [0.0, 0.2, 0.8, 1.0],
           ),
         ),
-        child: Column(
-          children: [
-            _buildTopBar(),
-            const Spacer(),
-            _buildCenterControls(),
-            const Spacer(),
-            _buildInteractiveProgressBar(),
-            _buildBottomBar(),
+      ),
+    );
+  }
+
+  Widget _buildControls() {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.78),
+            Colors.black.withValues(alpha: 0.28),
+            Colors.transparent,
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.32),
+            Colors.black.withValues(alpha: 0.86),
           ],
+          stops: const [0.0, 0.14, 0.28, 0.68, 0.84, 1.0],
         ),
+      ),
+      child: Column(
+        children: [
+          _buildTopBar(),
+          const Spacer(),
+          _buildCenterControls(),
+          const Spacer(),
+          _buildInteractiveProgressBar(),
+          _buildBottomBar(),
+        ],
       ),
     );
   }
@@ -2179,167 +2412,293 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   Widget _buildTopBar() {
     final bool isMacOS = !kIsWeb && Platform.isMacOS;
+    final bool isDesktop = !kIsWeb &&
+        (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
     final bool showDesktopWindowControls =
         !kIsWeb && (Platform.isWindows || Platform.isLinux) && widget.isSubWindow;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final showTopSpeed = viewportWidth >= 440;
+    final showTopClock = viewportWidth >= 540;
+
     return SafeArea(
+      bottom: false,
       child: DragToMoveArea(
         child: Padding(
-          padding: EdgeInsets.only(
-              left: isMacOS ? 80.0 : 8.0,
-              right: 8.0,
-              top: isMacOS ? 4.0 : 0.0,
-              bottom: 0.0),
-          child: SizedBox(
-            height: 42.0,
+          padding: EdgeInsets.fromLTRB(
+            isMacOS ? 78.0 : 12.0,
+            isMacOS ? 6.0 : 8.0,
+            12.0,
+            0.0,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 42.0),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                _buildHudIconButton(
+                  tooltip: '退出播放 (Esc)',
+                  icon: CupertinoIcons.chevron_back,
+                  iconSize: 20,
                   onPressed: _closePlayerWindow,
                 ),
+                const SizedBox(width: 6),
                 Tooltip(
                   message: widget.routeReason ?? 'MDK / FFmpeg',
-                  child: TextButton(
-                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(widget.routeReason ?? 'MDK：保留外挂与内嵌字幕支持'))),
-                    child: const Text('MDK ⓘ', style: TextStyle(color: Colors.greenAccent, fontSize: 12)),
-                  ),
-                ),
-                if (Uri.tryParse(_request.url)?.host == '127.0.0.1' &&
-                    ((Uri.tryParse(_request.url)?.pathSegments.firstOrNull ==
-                            'quark') ||
-                        (Uri.tryParse(_request.url)?.pathSegments.firstOrNull ==
-                            'lazy'))) ...[
-                  Tooltip(
-                    message: '已通过本地多线程分片代理引擎加速播放',
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.cyanAccent.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(999),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: () => ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            behavior: SnackBarBehavior.floating,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                DesignSystem.radiusLg,
+                              ),
+                            ),
+                            content: Text(
+                              widget.routeReason ?? 'MDK：保留外挂与内嵌字幕支持',
+                            ),
+                          ),
+                        ),
+                      borderRadius: BorderRadius.circular(
+                        DesignSystem.radiusFull,
                       ),
-                      child: const Text(
-                        '多线程',
-                        style: TextStyle(
-                          color: Colors.cyanAccent,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                      hoverColor: Colors.white.withValues(alpha: 0.14),
+                      focusColor: Colors.white.withValues(alpha: 0.20),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _hudSurface.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(
+                            DesignSystem.radiusFull,
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: const BoxDecoration(
+                                color: _hudEmerald,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Text(
+                              'MDK',
+                              style: TextStyle(
+                                color: _hudEmeraldSoft,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.info_outline_rounded,
+                              color: Colors.white.withValues(alpha: 0.56),
+                              size: 12,
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                ),
+                if (_isMultiThreadProxied) ...[
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: '已通过本地多线程分片代理引擎加速播放',
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Color.alphaBlend(
+                          _hudCyan.withValues(alpha: 0.14),
+                          _hudSurface.withValues(alpha: 0.78),
+                        ),
+                        borderRadius: BorderRadius.circular(
+                          DesignSystem.radiusFull,
+                        ),
+                        border: Border.all(
+                          color: _hudCyan.withValues(alpha: 0.28),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.bolt_rounded,
+                            color: _hudCyan,
+                            size: 12,
+                          ),
+                          SizedBox(width: 3),
+                          Text(
+                            '多线程',
+                            style: TextStyle(
+                              color: _hudCyanSoft,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     widget.title,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.5),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.speed,
-                          color: Colors.greenAccent, size: 14),
-                      const SizedBox(width: 4),
-                      Text(
-                        _networkSpeed,
-                        style: const TextStyle(
-                            color: Colors.greenAccent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500),
-                      ),
-                    ],
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.1,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black54,
+                          blurRadius: 6,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.5),
-                    borderRadius: BorderRadius.circular(4),
+                if (showTopSpeed) ...[
+                  Tooltip(
+                    message: _isMultiThreadProxied
+                        ? '多线程分片代理实时网速'
+                        : '实时下载网速',
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _hudSurface.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(
+                          DesignSystem.radiusFull,
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.speed_rounded,
+                            color: _hudEmerald,
+                            size: 13,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _networkSpeed,
+                            style: const TextStyle(
+                              color: _hudEmeraldSoft,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  child: Text(
-                    _currentTime,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500),
+                  const SizedBox(width: 6),
+                ],
+                if (showTopClock) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _hudSurface.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(
+                        DesignSystem.radiusFull,
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Text(
+                      _currentTime,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
-                ),
-                IconButton(
+                  const SizedBox(width: 4),
+                ],
+                _buildHudIconButton(
                   tooltip: '媒体信息 (I)',
-                  icon: Icon(
-                    Icons.info_outline_rounded,
-                    color: _showMediaInfo ? Colors.greenAccent : Colors.white70,
-                    size: 19,
-                  ),
+                  icon: Icons.info_outline_rounded,
+                  iconSize: 19,
+                  active: _showMediaInfo,
+                  activeColor: _hudEmerald,
                   onPressed: () =>
                       setState(() => _showMediaInfo = !_showMediaInfo),
                 ),
-                if (!kIsWeb &&
-                    (Platform.isMacOS ||
-                        Platform.isWindows ||
-                        Platform.isLinux))
-                  IconButton(
+                if (isDesktop)
+                  _buildHudIconButton(
                     tooltip: _isAlwaysOnTop ? '取消窗口置顶' : '窗口置顶',
-                    icon: Icon(
-                      _isAlwaysOnTop
-                          ? Icons.push_pin_rounded
-                          : Icons.push_pin_outlined,
-                      color:
-                          _isAlwaysOnTop ? Colors.amberAccent : Colors.white70,
-                      size: 19,
-                    ),
+                    icon: _isAlwaysOnTop
+                        ? Icons.push_pin_rounded
+                        : Icons.push_pin_outlined,
+                    iconSize: 18,
+                    active: _isAlwaysOnTop,
+                    activeColor: DesignSystem.accent400,
                     onPressed: () => unawaited(_toggleAlwaysOnTop()),
                   ),
                 if (showDesktopWindowControls) ...[
-                  const SizedBox(width: 4),
-                  IconButton(
+                  const SizedBox(width: 2),
+                  _buildHudIconButton(
                     tooltip: '最小化',
-                    icon: const Icon(
-                      Icons.remove_rounded,
-                      color: Colors.white70,
-                      size: 18,
-                    ),
+                    icon: Icons.remove_rounded,
+                    iconSize: 18,
+                    color: Colors.white70,
                     onPressed: () => unawaited(windowManager.minimize()),
                   ),
-                  IconButton(
+                  _buildHudIconButton(
                     tooltip: _isWindowMaximized ? '还原' : '最大化',
-                    icon: Icon(
-                      _isWindowMaximized
-                          ? Icons.filter_none_rounded
-                          : Icons.crop_square_rounded,
-                      color: Colors.white70,
-                      size: 16,
-                    ),
+                    icon: _isWindowMaximized
+                        ? Icons.filter_none_rounded
+                        : Icons.crop_square_rounded,
+                    iconSize: 15,
+                    color: Colors.white70,
                     onPressed: () => unawaited(_toggleMaximizeWindow()),
                   ),
-                  IconButton(
+                  _buildHudIconButton(
                     tooltip: '关闭窗口',
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Colors.white,
-                      size: 18,
-                    ),
+                    icon: Icons.close_rounded,
+                    iconSize: 18,
+                    color: Colors.white,
+                    hoverColor: DesignSystem.error.withValues(alpha: 0.72),
                     onPressed: _closePlayerWindow,
                   ),
                 ],
-                const SizedBox(width: 4),
               ],
             ),
           ),
@@ -2351,51 +2710,61 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
   Widget _buildCenterControls() {
     final showPlaylistNav =
         _request.hasPlaylist && widget.onSelectPlaylistIndex != null;
+    final compactCenter = MediaQuery.sizeOf(context).width < 480;
+    final isPlaying = _controller?.value.isPlaying == true;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (showPlaylistNav) ...[
-          Opacity(
-            opacity: _request.hasPreviousEpisode ? 1.0 : 0.35,
-            child: _buildCircleButton(
-              icon: Icons.skip_previous_rounded,
-              onPressed: _request.hasPreviousEpisode
-                  ? () => widget.onSelectPlaylistIndex!(
-                      _request.effectivePlaylistIndex - 1)
-                  : () {},
-            ),
+          _buildCircleButton(
+            tooltip: '上一集 ([)',
+            icon: Icons.skip_previous_rounded,
+            size: 44,
+            iconSize: 24,
+            onPressed: _request.hasPreviousEpisode
+                ? () => widget.onSelectPlaylistIndex!(
+                      _request.effectivePlaylistIndex - 1,
+                    )
+                : null,
           ),
-          const SizedBox(width: 28),
+          SizedBox(width: compactCenter ? 14 : 24),
         ],
         _buildCircleButton(
-          icon: Icons.replay_10,
+          tooltip: '后退 10 秒',
+          icon: Icons.replay_10_rounded,
+          size: 48,
+          iconSize: 26,
           onPressed: () => _seek(const Duration(seconds: -10)),
         ),
-        const SizedBox(width: 36),
+        SizedBox(width: compactCenter ? 18 : 32),
         _buildCircleButton(
-          icon: _controller?.value.isPlaying == true
-              ? Icons.pause
-              : Icons.play_arrow,
+          tooltip: isPlaying ? '暂停 (Space)' : '播放 (Space)',
+          icon: isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
           size: 64,
-          iconSize: 48,
+          iconSize: 38,
+          primary: true,
           onPressed: _togglePlayPause,
         ),
-        const SizedBox(width: 36),
+        SizedBox(width: compactCenter ? 18 : 32),
         _buildCircleButton(
-          icon: Icons.forward_10,
+          tooltip: '前进 10 秒',
+          icon: Icons.forward_10_rounded,
+          size: 48,
+          iconSize: 26,
           onPressed: () => _seek(const Duration(seconds: 10)),
         ),
         if (showPlaylistNav) ...[
-          const SizedBox(width: 28),
-          Opacity(
-            opacity: _request.hasNextEpisode ? 1.0 : 0.35,
-            child: _buildCircleButton(
-              icon: Icons.skip_next_rounded,
-              onPressed: _request.hasNextEpisode
-                  ? () => widget.onSelectPlaylistIndex!(
-                      _request.effectivePlaylistIndex + 1)
-                  : () {},
-            ),
+          SizedBox(width: compactCenter ? 14 : 24),
+          _buildCircleButton(
+            tooltip: '下一集 (])',
+            icon: Icons.skip_next_rounded,
+            size: 44,
+            iconSize: 24,
+            onPressed: _request.hasNextEpisode
+                ? () => widget.onSelectPlaylistIndex!(
+                      _request.effectivePlaylistIndex + 1,
+                    )
+                : null,
           ),
         ],
       ],
@@ -2404,20 +2773,51 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   Widget _buildCircleButton({
     required IconData icon,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
+    String? tooltip,
     double size = 48,
-    double iconSize = 32,
+    double iconSize = 26,
+    bool primary = false,
   }) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.5),
-        shape: BoxShape.circle,
-      ),
-      child: IconButton(
-        icon: Icon(icon, color: Colors.white, size: iconSize),
-        onPressed: onPressed,
+    final enabled = onPressed != null;
+    return Tooltip(
+      message: tooltip ?? '',
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: _hudSurface.withValues(alpha: primary ? 0.76 : 0.56),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Colors.white.withValues(alpha: primary ? 0.18 : 0.12),
+            width: 0.8,
+          ),
+          boxShadow: primary
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.36),
+                    blurRadius: 20,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
+        child: IconButton(
+          onPressed: onPressed,
+          padding: EdgeInsets.zero,
+          style: IconButton.styleFrom(
+            shape: const CircleBorder(),
+            hoverColor: Colors.white.withValues(alpha: 0.14),
+            focusColor: Colors.white.withValues(alpha: 0.22),
+            highlightColor: Colors.white.withValues(alpha: 0.18),
+            disabledForegroundColor: Colors.white30,
+          ),
+          icon: Icon(
+            icon,
+            color: enabled ? Colors.white : Colors.white30,
+            size: iconSize,
+          ),
+        ),
       ),
     );
   }
@@ -2429,6 +2829,7 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
     final maxMs = duration.inMilliseconds.toDouble();
     final absMaxMs =
         _request.absoluteDurationFor(duration).inMilliseconds.toDouble();
+    final isActive = _showProgressHover || _isDragging;
 
     double progressBarStreamPositionFromDx(
       double localDx,
@@ -2440,7 +2841,7 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
       child: Row(
         children: [
           Text(
@@ -2449,11 +2850,12 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                 : _formatDuration(_request.absolutePositionFor(position)),
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -2470,6 +2872,7 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                 final previewMs =
                     _isDragging ? _dragPosition : _hoverProgressPosition;
                 final absPreviewMs = previewMs + streamOffsetMs;
+                final thumbSize = isActive ? 14.0 : 11.0;
 
                 return MouseRegion(
                   onHover: (event) {
@@ -2535,70 +2938,104 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                       unawaited(_seekToStreamPosition(targetPosition));
                       _startHideTimer();
                     },
-                    child: Container(
-                      height: 48,
-                      alignment: Alignment.center,
+                    child: SizedBox(
+                      height: 36,
                       child: Stack(
                         alignment: Alignment.centerLeft,
                         clipBehavior: Clip.none,
                         children: [
                           if (_showProgressHover && absMaxMs > 0)
                             Positioned(
-                              left: ((absPreviewMs / absMaxMs) * totalWidth)
-                                      .clamp(0.0, totalWidth) -
-                                  30,
-                              top: -30,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withOpacity(0.82),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  _formatDuration(
-                                    _request.absolutePositionFor(Duration(milliseconds: previewMs.toInt())),
+                              left: (((absPreviewMs / absMaxMs) * totalWidth) -
+                                      30)
+                                  .clamp(
+                                0.0,
+                                (totalWidth - 60).clamp(0.0, double.infinity),
+                              ),
+                              bottom: 28,
+                              child: IgnorePointer(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
                                   ),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontFamily: 'monospace',
+                                  decoration: BoxDecoration(
+                                    color: _hudSurface.withValues(alpha: 0.92),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.14),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _formatDuration(
+                                      _request.absolutePositionFor(
+                                        Duration(
+                                          milliseconds: previewMs.toInt(),
+                                        ),
+                                      ),
+                                    ),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          Container(
-                            height: 6,
+                          AnimatedContainer(
+                            duration: DesignSystem.motion(context),
+                            curve: DesignSystem.easeOutQuart,
+                            height: isActive ? 5.5 : 4.0,
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.3),
-                              borderRadius: BorderRadius.circular(3),
+                              color: Colors.white.withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(
+                                DesignSystem.radiusFull,
+                              ),
                             ),
                           ),
                           FractionallySizedBox(
                             widthFactor: progress,
-                            child: Container(
-                              height: 6,
+                            child: AnimatedContainer(
+                              duration: DesignSystem.motion(context),
+                              curve: DesignSystem.easeOutQuart,
+                              height: isActive ? 5.5 : 4.0,
                               decoration: BoxDecoration(
-                                color: Theme.of(context).primaryColor,
-                                borderRadius: BorderRadius.circular(3),
+                                gradient: const LinearGradient(
+                                  colors: [_hudRoseFill, _hudRoseAccent],
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                  DesignSystem.radiusFull,
+                                ),
                               ),
                             ),
                           ),
                           Positioned(
-                            left:
-                                ((progress * totalWidth) - 8).clamp(-8.0, totalWidth - 8),
-                            child: Container(
-                              width: 16,
-                              height: 16,
+                            left: ((progress * totalWidth) - (thumbSize / 2))
+                                .clamp(
+                              -(thumbSize / 2),
+                              totalWidth - (thumbSize / 2),
+                            ),
+                            child: AnimatedContainer(
+                              duration: DesignSystem.motion(context),
+                              curve: DesignSystem.easeOutQuart,
+                              width: thumbSize,
+                              height: thumbSize,
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withOpacity(0.3),
-                                    blurRadius: 4,
+                                    color: isActive
+                                        ? _hudRoseFill.withValues(alpha: 0.45)
+                                        : Colors.black.withValues(alpha: 0.35),
+                                    blurRadius: isActive ? 8 : 4,
+                                    spreadRadius: isActive ? 2 : 0,
                                     offset: const Offset(0, 1),
                                   ),
                                 ],
@@ -2613,10 +3050,15 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
               },
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Text(
             _formatDuration(_request.absoluteDurationFor(duration)),
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.68),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ],
       ),
@@ -2626,171 +3068,172 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
   Widget _buildBottomBar() {
     final isDesktop =
         !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
-    final accent = Theme.of(context).colorScheme.primary;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final showVolumeSlider = isDesktop && viewportWidth >= 520;
     final isPlaying = _controller?.value.isPlaying == true;
+    final showPlaylistNav =
+        _request.hasPlaylist && widget.onSelectPlaylistIndex != null;
 
     return SafeArea(
+      top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Row(
           children: [
-            if (_request.hasPlaylist && widget.onSelectPlaylistIndex != null)
-              IconButton(
+            if (showPlaylistNav)
+              _buildHudIconButton(
                 tooltip: '上一集 ([)',
+                icon: Icons.skip_previous_rounded,
+                iconSize: 22,
                 onPressed: _request.hasPreviousEpisode
                     ? () => widget.onSelectPlaylistIndex!(
-                        _request.effectivePlaylistIndex - 1)
+                          _request.effectivePlaylistIndex - 1,
+                        )
                     : null,
-                icon: Icon(
-                  Icons.skip_previous_rounded,
-                  color: _request.hasPreviousEpisode
-                      ? Colors.white
-                      : Colors.white38,
-                  size: 24,
-                ),
               ),
-            IconButton(
+            _buildHudIconButton(
               key: const ValueKey('mdk-bottom-play-pause'),
               tooltip: isPlaying ? '暂停 (Space)' : '播放 (Space)',
+              icon: isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              iconSize: 24,
               onPressed: _togglePlayPause,
-              icon: Icon(
-                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: 26,
-              ),
             ),
-            if (_request.hasPlaylist && widget.onSelectPlaylistIndex != null)
-              IconButton(
+            if (showPlaylistNav)
+              _buildHudIconButton(
                 tooltip: '下一集 (])',
+                icon: Icons.skip_next_rounded,
+                iconSize: 22,
                 onPressed: _request.hasNextEpisode
                     ? () => widget.onSelectPlaylistIndex!(
-                        _request.effectivePlaylistIndex + 1)
+                          _request.effectivePlaylistIndex + 1,
+                        )
                     : null,
-                icon: Icon(
-                  Icons.skip_next_rounded,
-                  color:
-                      _request.hasNextEpisode ? Colors.white : Colors.white38,
-                  size: 24,
-                ),
               ),
             if (isDesktop) ...[
-              IconButton(
+              _buildHudIconButton(
                 tooltip: _volume <= 0.001 ? '取消静音 (M)' : '静音 (M)',
+                icon: _volume <= 0.001
+                    ? Icons.volume_off_rounded
+                    : (_volume < 0.5
+                        ? Icons.volume_down_rounded
+                        : Icons.volume_up_rounded),
+                iconSize: 20,
                 onPressed: _toggleMute,
-                icon: Icon(
-                  _volume <= 0.001
-                      ? Icons.volume_off_rounded
-                      : (_volume < 0.5
-                          ? Icons.volume_down_rounded
-                          : Icons.volume_up_rounded),
-                  color: Colors.white,
-                  size: 20,
-                ),
               ),
-              SizedBox(
-                width: 96,
-                child: SliderTheme(
-                  data: SliderThemeData(
-                    trackHeight: 3,
-                    thumbShape:
-                        const RoundSliderThumbShape(enabledThumbRadius: 6),
-                    activeTrackColor: accent,
-                    inactiveTrackColor: Colors.white24,
-                    thumbColor: Colors.white,
-                  ),
-                  child: Slider(
-                    value: _volume.clamp(0.0, 1.0),
-                    onChanged: (v) => _setVolumeLevel(v, showIndicator: false),
+              if (showVolumeSlider)
+                SizedBox(
+                  width: 92,
+                  child: SliderTheme(
+                    data: SliderThemeData(
+                      trackHeight: 3,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 5.5,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 12,
+                      ),
+                      activeTrackColor: _hudRoseFill,
+                      inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
+                      thumbColor: Colors.white,
+                      overlayColor: _hudRoseFill.withValues(alpha: 0.22),
+                    ),
+                    child: Slider(
+                      value: _volume.clamp(0.0, 1.0),
+                      onChanged: (v) => _setVolumeLevel(v, showIndicator: false),
+                    ),
                   ),
                 ),
-              ),
             ],
-            const Spacer(),
-            if (_request.hasPlaylist && widget.onSelectPlaylistIndex != null)
-              TextButton.icon(
-                onPressed: _showPlaylistMenu,
-                icon: const Icon(
-                  Icons.playlist_play_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                label: Text(
-                  '选集 (${_request.effectivePlaylistIndex + 1}/${_request.playlist!.length})',
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                ),
-              ),
-            if (_audioTracks.isNotEmpty)
-              TextButton(
-                onPressed: _showAudioTrackMenu,
-                child: const Text('音轨',
-                    style: TextStyle(color: Colors.white, fontSize: 14)),
-              ),
-            TextButton(
-              onPressed: _showSubtitleMenu,
-              child: const Text('字幕',
-                  style: TextStyle(color: Colors.white, fontSize: 14)),
-            ),
-            // 弹幕开关与设置按钮分离，桌面与触控端都可直接发现
-            ListenableBuilder(
-              listenable: _danmakuController,
-              builder: (context, _) {
-                final enabled = _danmakuController.config.enabled;
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () {
-                        _danmakuController.toggleEnabled();
-                        _startHideTimer();
-                      },
-                      icon: Icon(
-                        enabled ? Icons.chat_bubble : Icons.chat_bubble_outline,
-                        color: enabled ? accent : Colors.white,
-                        size: 18,
-                      ),
-                      label: Text(
-                        '弹幕',
-                        style: TextStyle(
-                          color: enabled ? accent : Colors.white,
-                          fontSize: 14,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showPlaylistNav) ...[
+                        _buildHudChipButton(
+                          label:
+                              '选集 (${_request.effectivePlaylistIndex + 1}/${_request.playlist!.length})',
+                          icon: Icons.playlist_play_rounded,
+                          tabular: true,
+                          onPressed: _showPlaylistMenu,
                         ),
+                        const SizedBox(width: 2),
+                      ],
+                      if (_audioTracks.isNotEmpty) ...[
+                        _buildHudChipButton(
+                          label: '音轨',
+                          onPressed: _showAudioTrackMenu,
+                        ),
+                        const SizedBox(width: 2),
+                      ],
+                      _buildHudChipButton(
+                        label: '字幕',
+                        active: _selectedTextTrack != -1,
+                        onPressed: _showSubtitleMenu,
                       ),
-                    ),
-                    IconButton(
-                      tooltip: '弹幕设置',
-                      onPressed: _openDanmakuSettingsDialog,
-                      icon: const Icon(
-                        Icons.tune_rounded,
-                        color: Colors.white70,
-                        size: 18,
+                      const SizedBox(width: 2),
+                      // 弹幕开关与设置按钮分离，桌面与触控端都可直接发现
+                      ListenableBuilder(
+                        listenable: _danmakuController,
+                        builder: (context, _) {
+                          final enabled = _danmakuController.config.enabled;
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildHudChipButton(
+                                label: '弹幕',
+                                icon: enabled
+                                    ? Icons.chat_bubble_rounded
+                                    : Icons.chat_bubble_outline_rounded,
+                                active: enabled,
+                                onPressed: () {
+                                  _danmakuController.toggleEnabled();
+                                  _startHideTimer();
+                                },
+                              ),
+                              _buildHudIconButton(
+                                tooltip: '弹幕设置',
+                                icon: Icons.tune_rounded,
+                                iconSize: 18,
+                                color: Colors.white70,
+                                onPressed: _openDanmakuSettingsDialog,
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            TextButton(
-              onPressed: _showAspectRatioMenu,
-              child: Text(_getAspectRatioLabel(),
-                  style: const TextStyle(color: Colors.white, fontSize: 14)),
-            ),
-            TextButton(
-              onPressed: _showSpeedMenu,
-              child: Text('${_playbackSpeed}x',
-                  style: const TextStyle(color: Colors.white, fontSize: 14)),
-            ),
-            if (isDesktop)
-              IconButton(
-                tooltip: _isFullScreen ? '退出全屏 (F)' : '全屏 (F)',
-                onPressed: () => unawaited(_toggleFullScreen()),
-                icon: Icon(
-                  _isFullScreen
-                      ? Icons.fullscreen_exit_rounded
-                      : Icons.fullscreen_rounded,
-                  color: Colors.white,
-                  size: 22,
+                      const SizedBox(width: 2),
+                      _buildHudChipButton(
+                        label: _getAspectRatioLabel(),
+                        onPressed: _showAspectRatioMenu,
+                      ),
+                      const SizedBox(width: 2),
+                      _buildHudChipButton(
+                        label: '${_playbackSpeed}x',
+                        tabular: true,
+                        active: _playbackSpeed != 1.0,
+                        onPressed: _showSpeedMenu,
+                      ),
+                      if (isDesktop) ...[
+                        const SizedBox(width: 4),
+                        _buildHudIconButton(
+                          tooltip: _isFullScreen ? '退出全屏 (F)' : '全屏 (F)',
+                          icon: _isFullScreen
+                              ? Icons.fullscreen_exit_rounded
+                              : Icons.fullscreen_rounded,
+                          iconSize: 21,
+                          onPressed: () => unawaited(_toggleFullScreen()),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -2798,40 +3241,136 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
   }
 
   Widget _buildBottomSheetContainer(
-      BuildContext context, String title, Widget menuContent) {
-    final bgColor = const Color(0xFF141418).withValues(alpha: 0.92);
-    final grabberColor = Colors.white38;
-    const titleColor = Colors.white;
-
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          color: bgColor,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 20),
+    BuildContext sheetContext,
+    String title,
+    Widget menuContent, {
+    String? badge,
+  }) {
+    return SafeArea(
+      top: false,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(20),
+            ),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
                 decoration: BoxDecoration(
-                  color: grabberColor,
-                  borderRadius: BorderRadius.circular(2),
+                  color: _hudSurface.withValues(alpha: 0.92),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    width: 0.8,
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(top: 10, bottom: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.24),
+                        borderRadius: BorderRadius.circular(
+                          DesignSystem.radiusFull,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 12, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: -0.2,
+                                    ),
+                                  ),
+                                ),
+                                if (badge != null) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(
+                                        DesignSystem.radiusFull,
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.12),
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      badge,
+                                      style: TextStyle(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.78),
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: MaterialLocalizations.of(sheetContext)
+                                .closeButtonTooltip,
+                            onPressed: () => Navigator.pop(sheetContext),
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.08),
+                              hoverColor: Colors.white.withValues(alpha: 0.16),
+                              focusColor: Colors.white.withValues(alpha: 0.20),
+                              minimumSize: const Size(32, 32),
+                              padding: EdgeInsets.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              color: Colors.white.withValues(alpha: 0.78),
+                              size: 17,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 0.8,
+                      color: Colors.white.withValues(alpha: 0.10),
+                    ),
+                    Flexible(child: menuContent),
+                  ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Text(title,
-                    style: TextStyle(
-                        color: titleColor,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold)),
-              ),
-              Flexible(child: menuContent),
-            ],
+            ),
           ),
         ),
       ),
@@ -2874,6 +3413,45 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
     }
   }
 
+  Widget _buildDiagnosticInfoRow(
+    String label,
+    String value, {
+    Color? valueColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 68,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.56),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                color: valueColor ?? Colors.white.withValues(alpha: 0.94),
+                fontSize: 11.5,
+                fontFamily: 'monospace',
+                fontFeatures: const [FontFeature.tabularFigures()],
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMediaInfoOverlay() {
     final size = _controller?.value.size ?? Size.zero;
     String vCodec = _request.profile.videoCodec ?? '未知';
@@ -2897,48 +3475,127 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
     final hwEnabled = PlayerConfig().hardwareDecodeEnabled;
     final subOffsetSec = (_subtitleDelayMs / 1000.0).toStringAsFixed(1);
+    final viewport = MediaQuery.sizeOf(context);
+    final maxWidth = (viewport.width - 32).clamp(220.0, 360.0);
+    final maxHeight = (viewport.height - 96).clamp(140.0, 420.0);
 
     return Positioned(
-      top: 56,
+      top: 64,
       left: 16,
-      child: IgnorePointer(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 340),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.white24),
-          ),
-          child: DefaultTextStyle(
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              height: 1.45,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  '播放与流媒体信息',
-                  style: TextStyle(
-                    color: Colors.greenAccent,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
+      child: SafeArea(
+        child: IgnorePointer(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Container(
+                constraints: BoxConstraints(
+                  minWidth: maxWidth < 260 ? maxWidth : 260,
+                  maxWidth: maxWidth,
+                  maxHeight: maxHeight,
+                ),
+                padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+                decoration: BoxDecoration(
+                  color: _hudSurface.withValues(alpha: 0.86),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    width: 0.8,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: _hudEmerald,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          const Text(
+                            '播放诊断',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _hudEmerald.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(
+                                DesignSystem.radiusFull,
+                              ),
+                              border: Border.all(
+                                color: _hudEmerald.withValues(alpha: 0.28),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: const Text(
+                              'MDK',
+                              style: TextStyle(
+                                color: _hudEmeraldSoft,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Divider(
+                        height: 14,
+                        thickness: 0.8,
+                        color: Colors.white.withValues(alpha: 0.10),
+                      ),
+                      _buildDiagnosticInfoRow(
+                        '分辨率',
+                        '${size.width.toInt()}×${size.height.toInt()}${fpsStr.isNotEmpty ? " @ $fpsStr" : ""}',
+                      ),
+                      _buildDiagnosticInfoRow(
+                        '视频编码',
+                        '$vCodec (${hwEnabled ? "硬解优先" : "软解"})',
+                      ),
+                      _buildDiagnosticInfoRow('音频编码', aCodec),
+                      _buildDiagnosticInfoRow(
+                        '网络速率',
+                        '$_networkSpeed${_isMultiThreadProxied ? ' · 多线程加速' : ''}',
+                        valueColor: _hudEmeraldSoft,
+                      ),
+                      if (_subtitleDelayMs != 0)
+                        _buildDiagnosticInfoRow(
+                          '字幕偏移',
+                          '${_subtitleDelayMs > 0 ? "+" : ""}${subOffsetSec}s',
+                        ),
+                      if (PlayerConfig().hasActiveAudioFilters)
+                        _buildDiagnosticInfoRow(
+                          '音频增强',
+                          '已启用',
+                          valueColor: _hudEmeraldSoft,
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '分辨率: ${size.width.toInt()}x${size.height.toInt()}${fpsStr.isNotEmpty ? " @ $fpsStr" : ""}',
-                ),
-                Text('视频编码: $vCodec (${hwEnabled ? "硬解优先" : "软解"})'),
-                Text('音频编码: $aCodec'),
-                Text('网络速率: $_networkSpeed'),
-                if (_subtitleDelayMs != 0) Text('字幕偏移: ${subOffsetSec}s'),
-                if (PlayerConfig().hasActiveAudioFilters)
-                  const Text('音频增强: 已启用'),
-              ],
+              ),
             ),
           ),
         ),
@@ -2953,20 +3610,22 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
     }
     _hideTimer?.cancel();
     final activeIdx = _request.effectivePlaylistIndex;
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.52),
       isScrollControlled: true,
       builder: (sheetContext) {
         return _buildBottomSheetContainer(
           sheetContext,
-          '选集 (${activeIdx + 1}/${items.length})',
+          '选集',
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(sheetContext).size.height * 0.6,
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.58,
             ),
             child: ListView.builder(
               shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
               itemCount: items.length,
               itemBuilder: (_, idx) {
                 final ep = items[idx];
@@ -2980,10 +3639,12 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                       widget.onSelectPlaylistIndex!(idx);
                     }
                   },
+                  leadingIndex: '${idx + 1}',
                 );
               },
             ),
           ),
+          badge: '${activeIdx + 1}/${items.length}',
         );
       },
     ).then((_) => _startHideTimer());
@@ -2991,9 +3652,10 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   void _showAudioTrackMenu() {
     _hideTimer?.cancel();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.52),
       isScrollControlled: true,
       builder: (sheetContext) {
         return _buildBottomSheetContainer(
@@ -3001,17 +3663,21 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
           '音轨选择',
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(sheetContext).size.height * 0.55,
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.52,
             ),
             child: ListView(
               shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
                 if (_audioTracks.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
+                  Padding(
+                    padding: const EdgeInsets.all(24),
                     child: Text(
                       '当前媒体未检测到可切换的多音轨',
-                      style: TextStyle(color: Colors.white70, fontSize: 14),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 14,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   )
@@ -3034,17 +3700,50 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
               ],
             ),
           ),
+          badge: _audioTracks.isNotEmpty ? '${_audioTracks.length}' : null,
         );
       },
     ).then((_) => _startHideTimer());
   }
 
+  Widget _buildSubtitleDelayPill(String label, VoidCallback onTap) {
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+        hoverColor: Colors.white.withValues(alpha: 0.12),
+        focusColor: Colors.white.withValues(alpha: 0.18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.11),
+              width: 0.8,
+            ),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showSubtitleMenu() {
     _hideTimer?.cancel();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor:
-          Colors.transparent, // 使用透明背景，依靠 _buildBottomSheetContainer 展示高斯模糊
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.52),
       isScrollControlled: true,
       builder: (sheetContext) {
         return StatefulBuilder(
@@ -3055,79 +3754,121 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
               '字幕选择与同步',
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(sheetContext).size.height * 0.65,
+                  maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.62,
                 ),
                 child: ListView(
                   shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          const Text(
-                            '时间轴偏移',
-                            style: TextStyle(color: Colors.white70, fontSize: 14),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.09),
+                            width: 0.8,
                           ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed: () {
-                              _adjustSubtitleDelay(-500);
-                              setSheetState(() {});
-                            },
-                            child: const Text('-0.5s',
-                                style: TextStyle(color: Colors.white)),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              _adjustSubtitleDelay(-100);
-                              setSheetState(() {});
-                            },
-                            child: const Text('-0.1s',
-                                style: TextStyle(color: Colors.white)),
-                          ),
-                          InkWell(
-                            onTap: () {
-                              _adjustSubtitleDelay(0, reset: true);
-                              setSheetState(() {});
-                            },
-                            borderRadius: BorderRadius.circular(6),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                '${_subtitleDelayMs > 0 ? "+" : ""}${delaySec}s',
-                                style: const TextStyle(
-                                  color: Colors.greenAccent,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                        ),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          alignment: WrapAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '时间轴偏移',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.76),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              _adjustSubtitleDelay(100);
-                              setSheetState(() {});
-                            },
-                            child: const Text('+0.1s',
-                                style: TextStyle(color: Colors.white)),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              _adjustSubtitleDelay(500);
-                              setSheetState(() {});
-                            },
-                            child: const Text('+0.5s',
-                                style: TextStyle(color: Colors.white)),
-                          ),
-                        ],
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 5,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _buildSubtitleDelayPill('-0.5s', () {
+                                  _adjustSubtitleDelay(-500);
+                                  setSheetState(() {});
+                                }),
+                                _buildSubtitleDelayPill('-0.1s', () {
+                                  _adjustSubtitleDelay(-100);
+                                  setSheetState(() {});
+                                }),
+                                Material(
+                                  type: MaterialType.transparency,
+                                  child: InkWell(
+                                    onTap: () {
+                                      _adjustSubtitleDelay(0, reset: true);
+                                      setSheetState(() {});
+                                    },
+                                    borderRadius: BorderRadius.circular(
+                                      DesignSystem.radiusFull,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: _subtitleDelayMs != 0
+                                            ? _hudRoseFill.withValues(
+                                                alpha: 0.18,
+                                              )
+                                            : _hudEmerald.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                        borderRadius: BorderRadius.circular(
+                                          DesignSystem.radiusFull,
+                                        ),
+                                        border: Border.all(
+                                          color: _subtitleDelayMs != 0
+                                              ? _hudRoseAccent.withValues(
+                                                  alpha: 0.38,
+                                                )
+                                              : _hudEmerald.withValues(
+                                                  alpha: 0.30,
+                                                ),
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '${_subtitleDelayMs > 0 ? "+" : ""}${delaySec}s',
+                                        style: TextStyle(
+                                          color: _subtitleDelayMs != 0
+                                              ? _hudRoseAccent
+                                              : _hudEmeraldSoft,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                _buildSubtitleDelayPill('+0.1s', () {
+                                  _adjustSubtitleDelay(100);
+                                  setSheetState(() {});
+                                }),
+                                _buildSubtitleDelayPill('+0.5s', () {
+                                  _adjustSubtitleDelay(500);
+                                  setSheetState(() {});
+                                }),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const Divider(color: Colors.white12, height: 1),
                     _buildActionItem('关闭字幕', -1, _selectedTextTrack, () {
                       Navigator.pop(sheetContext);
                       if (_selectedTextTrack == -1 &&
@@ -3144,43 +3885,78 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
                       final displayTitle =
                           isInternal ? '$title (内置)' : '$title (外挂)';
                       return _buildActionItem(
-                          displayTitle, index, _selectedTextTrack, () {
-                        Navigator.pop(sheetContext);
-                        if (_selectedTextTrack == index) return;
-                        Future.microtask(() => _selectTextTrack(track));
-                      });
+                        displayTitle,
+                        index,
+                        _selectedTextTrack,
+                        () {
+                          Navigator.pop(sheetContext);
+                          if (_selectedTextTrack == index) return;
+                          Future.microtask(() => _selectTextTrack(track));
+                        },
+                      );
                     }),
-                    const Divider(color: Colors.white12, height: 1),
-                    InkWell(
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        unawaited(_pickLocalSubtitleFile());
-                      },
-                      child: const Padding(
-                        padding:
-                            EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.subtitles_outlined,
-                              color: Colors.white70,
-                              size: 20,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      child: Divider(
+                        height: 1,
+                        thickness: 0.8,
+                        color: Colors.white.withValues(alpha: 0.10),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 3,
+                      ),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          hoverColor: Colors.white.withValues(alpha: 0.06),
+                          focusColor: Colors.white.withValues(alpha: 0.10),
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            unawaited(_pickLocalSubtitleFile());
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
                             ),
-                            SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                '加载本地外挂字幕 (.srt / .vtt / .ass)...',
-                                style:
-                                    TextStyle(color: Colors.white, fontSize: 15),
-                              ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.subtitles_outlined,
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  size: 19,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    '加载本地外挂字幕 (.srt / .vtt / .ass)...',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.90),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
+              badge: _textTracks.isNotEmpty ? '${_textTracks.length}' : null,
             );
           },
         );
@@ -3190,28 +3966,35 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   void _showAspectRatioMenu() {
     _hideTimer?.cancel();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) {
+      barrierColor: Colors.black.withValues(alpha: 0.52),
+      isScrollControlled: true,
+      builder: (sheetContext) {
         return _buildBottomSheetContainer(
-          context,
+          sheetContext,
           '画面比例',
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildActionItem('适应 (Fit)', 'fit', _aspectRatio,
-                  () => _changeAspectRatio('fit')),
-              _buildActionItem('填充裁剪 (Fill)', 'fill', _aspectRatio,
-                  () => _changeAspectRatio('fill')),
-              _buildActionItem('拉伸满屏 (Stretch)', 'stretch', _aspectRatio,
-                  () => _changeAspectRatio('stretch')),
-              _buildActionItem('强制 16:9', '16:9', _aspectRatio,
-                  () => _changeAspectRatio('16:9')),
-              _buildActionItem('强制 4:3', '4:3', _aspectRatio,
-                  () => _changeAspectRatio('4:3')),
-              const SizedBox(height: 16),
-            ],
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.65,
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                _buildActionItem('适应 (Fit)', 'fit', _aspectRatio,
+                    () => _changeAspectRatio('fit')),
+                _buildActionItem('填充裁剪 (Fill)', 'fill', _aspectRatio,
+                    () => _changeAspectRatio('fill')),
+                _buildActionItem('拉伸满屏 (Stretch)', 'stretch', _aspectRatio,
+                    () => _changeAspectRatio('stretch')),
+                _buildActionItem('强制 16:9', '16:9', _aspectRatio,
+                    () => _changeAspectRatio('16:9')),
+                _buildActionItem('强制 4:3', '4:3', _aspectRatio,
+                    () => _changeAspectRatio('4:3')),
+              ],
+            ),
           ),
         );
       },
@@ -3220,32 +4003,74 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   void _showSpeedMenu() {
     _hideTimer?.cancel();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) {
+      barrierColor: Colors.black.withValues(alpha: 0.52),
+      isScrollControlled: true,
+      builder: (sheetContext) {
         return _buildBottomSheetContainer(
-          context,
+          sheetContext,
           '播放速度',
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildActionItem(
-                  '0.5x', 0.5, _playbackSpeed, () => _changeSpeed(0.5)),
-              _buildActionItem(
-                  '0.75x', 0.75, _playbackSpeed, () => _changeSpeed(0.75)),
-              _buildActionItem(
-                  '1.0x (正常)', 1.0, _playbackSpeed, () => _changeSpeed(1.0)),
-              _buildActionItem(
-                  '1.25x', 1.25, _playbackSpeed, () => _changeSpeed(1.25)),
-              _buildActionItem(
-                  '1.5x', 1.5, _playbackSpeed, () => _changeSpeed(1.5)),
-              _buildActionItem(
-                  '2.0x', 2.0, _playbackSpeed, () => _changeSpeed(2.0)),
-              _buildActionItem(
-                  '3.0x', 3.0, _playbackSpeed, () => _changeSpeed(3.0)),
-              const SizedBox(height: 16),
-            ],
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.65,
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                _buildActionItem(
+                  '0.5x',
+                  0.5,
+                  _playbackSpeed,
+                  () => _changeSpeed(0.5),
+                  tabularText: true,
+                ),
+                _buildActionItem(
+                  '0.75x',
+                  0.75,
+                  _playbackSpeed,
+                  () => _changeSpeed(0.75),
+                  tabularText: true,
+                ),
+                _buildActionItem(
+                  '1.0x (正常)',
+                  1.0,
+                  _playbackSpeed,
+                  () => _changeSpeed(1.0),
+                  tabularText: true,
+                ),
+                _buildActionItem(
+                  '1.25x',
+                  1.25,
+                  _playbackSpeed,
+                  () => _changeSpeed(1.25),
+                  tabularText: true,
+                ),
+                _buildActionItem(
+                  '1.5x',
+                  1.5,
+                  _playbackSpeed,
+                  () => _changeSpeed(1.5),
+                  tabularText: true,
+                ),
+                _buildActionItem(
+                  '2.0x',
+                  2.0,
+                  _playbackSpeed,
+                  () => _changeSpeed(2.0),
+                  tabularText: true,
+                ),
+                _buildActionItem(
+                  '3.0x',
+                  3.0,
+                  _playbackSpeed,
+                  () => _changeSpeed(3.0),
+                  tabularText: true,
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -3253,35 +4078,103 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
   }
 
   Widget _buildActionItem<T>(
-      String title, T value, T groupValue, VoidCallback onTap) {
-    bool isSelected = value == groupValue;
-    final accent = Theme.of(context).colorScheme.primary;
-    final textColor = isSelected ? accent : Colors.white;
-    const inactiveIconColor = Colors.white38;
-
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        decoration: BoxDecoration(
-          color: isSelected ? accent.withValues(alpha: 0.14) : Colors.transparent,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(title,
-                  style: TextStyle(
-                      color: textColor,
-                      fontSize: 16,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.w500)),
+    String title,
+    T value,
+    T groupValue,
+    VoidCallback onTap, {
+    String? leadingIndex,
+    bool tabularText = false,
+  }) {
+    final isSelected = value == groupValue;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: Colors.white.withValues(alpha: 0.06),
+          focusColor: Colors.white.withValues(alpha: 0.10),
+          child: AnimatedContainer(
+            duration: DesignSystem.motion(context),
+            curve: DesignSystem.easeOutQuart,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? _hudRoseFill.withValues(alpha: 0.15)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isSelected
+                    ? _hudRoseAccent.withValues(alpha: 0.38)
+                    : Colors.transparent,
+                width: 0.8,
+              ),
             ),
-            if (isSelected)
-              Icon(Icons.check_circle, color: accent, size: 24)
-            else
-              const Icon(Icons.circle_outlined,
-                  color: inactiveIconColor, size: 24),
-          ],
+            child: Row(
+              children: [
+                if (leadingIndex != null) ...[
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 28),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? _hudRoseFill.withValues(alpha: 0.26)
+                          : Colors.white.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      leadingIndex,
+                      style: TextStyle(
+                        color: isSelected
+                            ? _hudRoseAccent
+                            : Colors.white.withValues(alpha: 0.62),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isSelected
+                          ? _hudRoseAccent
+                          : Colors.white.withValues(alpha: 0.90),
+                      fontSize: 14.5,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w500,
+                      fontFeatures: tabularText
+                          ? const [FontFeature.tabularFigures()]
+                          : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (isSelected)
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    color: _hudRoseAccent,
+                    size: 20,
+                  )
+                else
+                  Icon(
+                    Icons.circle_outlined,
+                    color: Colors.white.withValues(alpha: 0.18),
+                    size: 18,
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -3289,28 +4182,51 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   Widget _buildBrightnessIndicator() {
     return Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.7),
-            borderRadius: BorderRadius.circular(16)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.brightness_6, color: Colors.white, size: 48),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: 100,
-              child: LinearProgressIndicator(
-                value: _brightness,
-                backgroundColor: Colors.white24,
-                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
-              ),
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          decoration: BoxDecoration(
+            color: _hudSurface.withValues(alpha: 0.86),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.12),
+              width: 0.8,
             ),
-            const SizedBox(height: 4),
-            Text('${(_brightness * 100).toInt()}%',
-                style: const TextStyle(color: Colors.white)),
-          ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.brightness_6_rounded,
+                color: Colors.white,
+                size: 30,
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: 110,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+                  child: LinearProgressIndicator(
+                    minHeight: 4,
+                    value: _brightness,
+                    backgroundColor: Colors.white.withValues(alpha: 0.20),
+                    valueColor:
+                        const AlwaysStoppedAnimation<Color>(_hudRoseFill),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${(_brightness * 100).toInt()}%',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3318,34 +4234,55 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   Widget _buildVolumeIndicator() {
     return Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.7),
-            borderRadius: BorderRadius.circular(16)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              _volume == 0
-                  ? Icons.volume_off
-                  : (_volume < 0.5 ? Icons.volume_down : Icons.volume_up),
-              color: Colors.white,
-              size: 48,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          decoration: BoxDecoration(
+            color: _hudSurface.withValues(alpha: 0.86),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.12),
+              width: 0.8,
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: 100,
-              child: LinearProgressIndicator(
-                value: _volume,
-                backgroundColor: Colors.white24,
-                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                _volume == 0
+                    ? Icons.volume_off_rounded
+                    : (_volume < 0.5
+                        ? Icons.volume_down_rounded
+                        : Icons.volume_up_rounded),
+                color: Colors.white,
+                size: 30,
               ),
-            ),
-            const SizedBox(height: 4),
-            Text('${(_volume * 100).toInt()}%',
-                style: const TextStyle(color: Colors.white)),
-          ],
+              const SizedBox(height: 10),
+              SizedBox(
+                width: 110,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+                  child: LinearProgressIndicator(
+                    minHeight: 4,
+                    value: _volume,
+                    backgroundColor: Colors.white.withValues(alpha: 0.20),
+                    valueColor:
+                        const AlwaysStoppedAnimation<Color>(_hudRoseFill),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${(_volume * 100).toInt()}%',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3353,35 +4290,61 @@ class MdkPlayerPageState extends State<MdkPlayerPage> with WindowListener {
 
   Widget _buildSeekIndicator() {
     return Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.7),
-            borderRadius: BorderRadius.circular(16)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.fast_forward, color: Colors.white, size: 48),
-            const SizedBox(height: 12),
-            Text(_seekIndicatorText,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          decoration: BoxDecoration(
+            color: _hudSurface.withValues(alpha: 0.86),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.12),
+              width: 0.8,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.fast_forward_rounded,
+                color: _hudRoseAccent,
+                size: 28,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _seekIndicatorText,
                 style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold)),
-          ],
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildBufferingIndicator() {
-    return const Center(
-      child: SizedBox(
-        width: 48,
-        height: 48,
-        child: CircularProgressIndicator(
-          color: Colors.white,
-          strokeWidth: 3,
+    return IgnorePointer(
+      child: Center(
+        child: Container(
+          width: 52,
+          height: 52,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: _hudSurface.withValues(alpha: 0.72),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.12),
+              width: 0.8,
+            ),
+          ),
+          child: const CircularProgressIndicator(
+            color: Colors.white,
+            strokeWidth: 2.5,
+          ),
         ),
       ),
     );

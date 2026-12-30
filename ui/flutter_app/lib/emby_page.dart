@@ -472,7 +472,10 @@ class _EmbyPageState extends State<EmbyPage> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(
+          message,
+          style: const TextStyle(color: Colors.white),
+        ),
         behavior: SnackBarBehavior.floating,
         backgroundColor:
             isError ? EmbyColors.of(context).error : const Color(0xFF047857),
@@ -580,8 +583,8 @@ class _EmbyPageState extends State<EmbyPage> {
   int? _selectedAudioStreamIndex;
 
   // 详情页 - 动态头部文字颜色
-  Color _heroTextColor = Colors.black87;
-  Color _heroTextSecondary = Colors.black54;
+  Color? _heroTextColor;
+  Color? _heroTextSecondary;
 
   void _updateHeroTextColor(String imageUrl) async {
     try {
@@ -1198,8 +1201,8 @@ class _EmbyPageState extends State<EmbyPage> {
           _seriesSeasons = [];
           _seasonEpisodes = {};
           _selectedSeasonIndex = 0;
-          _heroTextColor = Colors.black87;
-          _heroTextSecondary = Colors.black54;
+          _heroTextColor = null;
+          _heroTextSecondary = null;
         });
         _loadSeriesSeasons(item['Id']);
         _updateHeroTextColor(
@@ -1235,8 +1238,8 @@ class _EmbyPageState extends State<EmbyPage> {
           _itemMediaSources = [];
           _selectedMediaSourceId = null;
           _selectedAudioStreamIndex = null;
-          _heroTextColor = Colors.black87;
-          _heroTextSecondary = Colors.black54;
+          _heroTextColor = null;
+          _heroTextSecondary = null;
         });
         _loadItemPlaybackInfo(item['Id']);
         final backdropItemId = (type == 'Episode' && item['SeriesId'] != null)
@@ -2308,98 +2311,107 @@ class _EmbyPageState extends State<EmbyPage> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: EmbyColors.of(context).cardBackground,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-        ),
-        title: Text(
-          isEdit
-              ? S.of(context).embyEditServer
-              : S.of(context).embyAddServerTooltip,
-          style: TextStyle(
-            color: EmbyColors.of(context).textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
+      builder: (ctx) {
+        final dialogScheme = Theme.of(ctx).colorScheme;
+        final dialogDark = Theme.of(ctx).brightness == Brightness.dark;
+        return AlertDialog(
+          backgroundColor: EmbyColors.of(ctx).cardBackground,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: dialogScheme.outlineVariant
+                  .withValues(alpha: dialogDark ? 0.55 : 0.7),
+              width: 0.5,
+            ),
           ),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _dialogField(nameCtrl, S.of(context).embyServerName,
-                  S.of(context).embyServerNameHint),
-              const SizedBox(height: 12),
-              _dialogField(urlCtrl, S.of(context).embyServerAddress,
-                  'https://your-server:8096'),
-              const SizedBox(height: 12),
-              _dialogField(userCtrl, S.of(context).embyUsername, ''),
-              const SizedBox(height: 12),
-              _dialogField(passCtrl, S.of(context).embyPassword, '',
-                  obscure: true),
-              if (_errorMsg != null) ...[
+          title: Text(
+            isEdit
+                ? S.of(context).embyEditServer
+                : S.of(context).embyAddServerTooltip,
+            style: TextStyle(
+              color: EmbyColors.of(context).textPrimary,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _dialogField(nameCtrl, S.of(context).embyServerName,
+                    S.of(context).embyServerNameHint),
                 const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: EmbyColors.of(context).error.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                    border: Border.all(
+                _dialogField(urlCtrl, S.of(context).embyServerAddress,
+                    'https://your-server:8096'),
+                const SizedBox(height: 12),
+                _dialogField(userCtrl, S.of(context).embyUsername, ''),
+                const SizedBox(height: 12),
+                _dialogField(passCtrl, S.of(context).embyPassword, '',
+                    obscure: true),
+                if (_errorMsg != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
                       color:
-                          EmbyColors.of(context).error.withValues(alpha: 0.18),
+                          EmbyColors.of(context).error.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                      border: Border.all(
+                        color: EmbyColors.of(context)
+                            .error
+                            .withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: Text(
+                      _errorMsg!,
+                      style: TextStyle(
+                          color: EmbyColors.of(context).error, fontSize: 12),
                     ),
                   ),
-                  child: Text(
-                    _errorMsg!,
-                    style: TextStyle(
-                        color: EmbyColors.of(context).error, fontSize: 12),
-                  ),
-                ),
+                ],
               ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              S.of(context).cancel,
-              style: TextStyle(color: EmbyColors.of(context).textSecondary),
             ),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: EmbyColors.of(context).primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(
+                S.of(context).cancel,
+                style: TextStyle(color: EmbyColors.of(context).textSecondary),
               ),
             ),
-            onPressed: () {
-              final name = nameCtrl.text.trim();
-              final url = urlCtrl.text.trim();
-              final user = userCtrl.text.trim();
-              if (name.isEmpty || url.isEmpty || user.isEmpty) return;
-              final server = EmbyServer(
-                name: name,
-                url: url,
-                username: user,
-                password: passCtrl.text,
-              );
-              if (isEdit) {
-                setState(() => _servers[editIndex] = server);
-                _saveServers();
-              } else {
-                _addServer(server);
-              }
-              Navigator.pop(ctx);
-            },
-            child: Text(isEdit ? S.of(context).save : S.of(context).add),
-          ),
-        ],
-      ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: dialogScheme.primary,
+                foregroundColor: dialogScheme.onPrimary,
+              ),
+              onPressed: () {
+                final name = nameCtrl.text.trim();
+                final url = urlCtrl.text.trim();
+                final user = userCtrl.text.trim();
+                if (name.isEmpty || url.isEmpty || user.isEmpty) return;
+                final server = EmbyServer(
+                  name: name,
+                  url: url,
+                  username: user,
+                  password: passCtrl.text,
+                );
+                if (isEdit) {
+                  setState(() => _servers[editIndex] = server);
+                  _saveServers();
+                } else {
+                  _addServer(server);
+                }
+                Navigator.pop(ctx);
+              },
+              child: Text(isEdit ? S.of(context).save : S.of(context).add),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -3839,8 +3851,16 @@ class _EmbyPageState extends State<EmbyPage> {
         ? item['SeriesId']
         : itemId;
 
-    final bgColor = const Color(0xFFF5F5F5); // 浅白色，同海报墙底色
-    final textColor = Colors.black87;
+    final colors = EmbyColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = colors.background;
+    final textColor = colors.textPrimary;
+    final heroTitleColor =
+        isDark ? colors.textPrimary : (_heroTextColor ?? colors.textPrimary);
+    final heroSecondaryColor = isDark
+        ? colors.textSecondary
+        : (_heroTextSecondary ?? colors.textSecondary);
 
     return _buildPageScaffold(
       backgroundColor: bgColor,
@@ -3879,21 +3899,22 @@ class _EmbyPageState extends State<EmbyPage> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withOpacity(0.20), // 顶部边缘微暗即可
-                    Colors.black.withOpacity(0.0), // 顶部到中间全透视海报
-                    bgColor.withOpacity(
-                        0.0), // 即使到了中部也只留少量透视点，而且必须用bgColor的0透明度避免变黑
-                    bgColor, // 缓缓延伸，到底部才会真正完全变成乳白色背景
-                    bgColor, // 最底部纯白
-                  ],
-                  stops: const [
-                    0.0,
-                    0.15,
-                    0.45,
-                    0.95,
-                    1.0
-                  ], // 从 45% 开始向下缓慢渐变泛白，到 95% 才会完全融合
+                  colors: isDark
+                      ? [
+                          Colors.black.withValues(alpha: 0.35),
+                          Colors.black.withValues(alpha: 0.12),
+                          bgColor.withValues(alpha: 0.58),
+                          bgColor,
+                          bgColor,
+                        ]
+                      : [
+                          Colors.black.withValues(alpha: 0.20),
+                          Colors.black.withValues(alpha: 0.0),
+                          bgColor.withValues(alpha: 0.0),
+                          bgColor,
+                          bgColor,
+                        ],
+                  stops: const [0.0, 0.15, 0.45, 0.95, 1.0],
                 ),
               ),
             ),
@@ -3908,183 +3929,209 @@ class _EmbyPageState extends State<EmbyPage> {
                 child: SizedBox(height: screenHeight * 0.45),
               ),
 
-              // Hero 区域 (左右结构)
+              // Hero 区域 (响应式布局)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                  child: Builder(
-                    builder: (context) {
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
                       final bool hasPlayButtons = (type == 'Movie' ||
                           type == 'Episode' ||
                           type == 'Video');
+                      final bool stackHero = constraints.maxWidth < 540;
+
+                      final actionColumn = Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (year != null && !stackHero)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Text(
+                                year,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: heroSecondaryColor,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          FilledButton.icon(
+                            icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                            label: Text(
+                              S.of(context).embyPlay,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: scheme.primary,
+                              foregroundColor: scheme.onPrimary,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () =>
+                                _playItem(itemId, name, item: item),
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            icon: const Icon(
+                              Icons.favorite_border_rounded,
+                              size: 19,
+                            ),
+                            label: Text(
+                              S.of(context).embyFavorite,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: colors.cardBackground
+                                  .withValues(alpha: isDark ? 0.72 : 0.80),
+                              foregroundColor: textColor,
+                              side: BorderSide(
+                                color: scheme.outlineVariant.withValues(
+                                  alpha: isDark ? 0.6 : 0.7,
+                                ),
+                                width: 0.75,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () {},
+                          ),
+                        ],
+                      );
+
+                      final infoColumn = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            style: TextStyle(
+                              color: heroTitleColor,
+                              fontSize: stackHero ? 26 : 32,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
+                              letterSpacing: -0.35,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 14),
+                          if (overview != null && overview.isNotEmpty)
+                            Text(
+                              overview,
+                              style: TextStyle(
+                                color: heroSecondaryColor,
+                                fontSize: 15,
+                                height: 1.6,
+                              ),
+                              maxLines: 6,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          const SizedBox(height: 14),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (officialRating != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(
+                                      color: heroSecondaryColor
+                                          .withValues(alpha: 0.45),
+                                    ),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    officialRating,
+                                    style: TextStyle(
+                                      color: heroSecondaryColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              if (rating != null)
+                                Text(
+                                  '★ ${(rating as num).toStringAsFixed(1)}',
+                                  style: TextStyle(
+                                    color: heroSecondaryColor,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              if (runtimeStr != null)
+                                Text(
+                                  runtimeStr,
+                                  style: TextStyle(
+                                    color: heroSecondaryColor,
+                                    fontSize: 13,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              if ((!hasPlayButtons || stackHero) &&
+                                  year != null)
+                                Text(
+                                  year,
+                                  style: TextStyle(
+                                    color: heroSecondaryColor,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      );
+
+                      if (stackHero) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            infoColumn,
+                            if (hasPlayButtons) ...[
+                              const SizedBox(height: 18),
+                              actionColumn,
+                            ],
+                          ],
+                        );
+                      }
 
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (hasPlayButtons)
-                            // 左侧：信息和按钮区域 (定宽，带右侧内边距)
                             Container(
                               width: 200,
-                              padding: const EdgeInsets.only(right: 32),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (year != null)
-                                    Padding(
-                                      padding:
-                                          const EdgeInsets.only(bottom: 12),
-                                      child: Text(
-                                        year,
-                                        style: TextStyle(
-                                          color: _heroTextSecondary,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: ElevatedButton.icon(
-                                      icon: const Icon(Icons.play_arrow_rounded,
-                                          size: 22),
-                                      label: Text(
-                                        S.of(context).embyPlay,
-                                        style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            Colors.white.withOpacity(0.85),
-                                        foregroundColor: textColor,
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 16),
-                                        elevation: 0,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                      ),
-                                      onPressed: () =>
-                                          _playItem(itemId, name, item: item),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: ElevatedButton.icon(
-                                      icon: const Icon(
-                                          Icons.favorite_border_rounded,
-                                          size: 20),
-                                      label: Text(
-                                        S.of(context).embyFavorite,
-                                        style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600),
-                                      ),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            Colors.white.withOpacity(0.6),
-                                        foregroundColor: textColor,
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 16),
-                                        elevation: 0,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                      ),
-                                      onPressed: () {},
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              padding: const EdgeInsets.only(right: 28),
+                              child: actionColumn,
                             ),
-
-                          // 右侧：标题、简介、元信息 (自适应占满剩余宽度)
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  name,
-                                  style: TextStyle(
-                                    color: _heroTextColor,
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w900,
-                                    height: 1.1,
-                                    letterSpacing: 0,
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 16),
-                                if (overview != null && overview.isNotEmpty)
-                                  Text(
-                                    overview,
-                                    style: TextStyle(
-                                      color: _heroTextSecondary,
-                                      fontSize: 15,
-                                      height: 1.6,
-                                    ),
-                                    maxLines: 6,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                const SizedBox(height: 16),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    if (officialRating != null)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                              color: _heroTextSecondary
-                                                  .withOpacity(0.5)),
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                        ),
-                                        child: Text(
-                                          officialRating,
-                                          style: TextStyle(
-                                            color: _heroTextSecondary,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    if (rating != null)
-                                      Text(
-                                        '★ ${(rating as num).toStringAsFixed(1)}',
-                                        style: TextStyle(
-                                            color: _heroTextSecondary,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                    if (runtimeStr != null)
-                                      Text(
-                                        runtimeStr,
-                                        style: TextStyle(
-                                            color: _heroTextSecondary,
-                                            fontSize: 13),
-                                      ),
-                                    if (!hasPlayButtons && year != null)
-                                      Text(
-                                        year,
-                                        style: TextStyle(
-                                            color: _heroTextSecondary,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                  ],
-                                )
-                              ],
-                            ),
-                          ),
+                          Expanded(child: infoColumn),
                         ],
                       );
                     },
@@ -4133,8 +4180,8 @@ class _EmbyPageState extends State<EmbyPage> {
                     children: [
                       Text(
                         S.of(context).embyDetails,
-                        style: const TextStyle(
-                          color: Colors.black87,
+                        style: TextStyle(
+                          color: textColor,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -4174,12 +4221,17 @@ class _EmbyPageState extends State<EmbyPage> {
               left: 16,
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.6),
-                  borderRadius: BorderRadius.circular(8),
+                  color: colors.cardBackground
+                      .withValues(alpha: isDark ? 0.72 : 0.78),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.4),
+                    width: 0.5,
+                  ),
                 ),
                 child: IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                      color: Colors.black87, size: 18),
+                  icon: Icon(Icons.arrow_back_ios_new_rounded,
+                      color: textColor, size: 18),
                   onPressed: _goBack,
                   padding: const EdgeInsets.all(12),
                   constraints: const BoxConstraints(),
@@ -4192,12 +4244,17 @@ class _EmbyPageState extends State<EmbyPage> {
               right: 16,
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.6),
-                  borderRadius: BorderRadius.circular(8),
+                  color: colors.cardBackground
+                      .withValues(alpha: isDark ? 0.72 : 0.78),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.4),
+                    width: 0.5,
+                  ),
                 ),
                 child: IconButton(
-                  icon: const Icon(Icons.more_horiz_rounded,
-                      color: Colors.black87, size: 24),
+                  icon: Icon(Icons.more_horiz_rounded,
+                      color: textColor, size: 24),
                   onPressed: _goToDashboard,
                   padding: const EdgeInsets.all(12),
                   constraints: const BoxConstraints(),
@@ -4234,23 +4291,30 @@ class _EmbyPageState extends State<EmbyPage> {
     // 从当前媒体源提取音频流
     final streams = currentSource['MediaStreams'] as List? ?? [];
     final audioStreams = streams.where((s) => s['Type'] == 'Audio').toList();
+    final colors = EmbyColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.4),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.2)),
+        color: colors.cardBackground.withValues(alpha: isDark ? 0.78 : 0.72),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.65),
+          width: 0.5,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             S.of(context).embyPlaybackOptions,
-            style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87),
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: colors.textPrimary,
+            ),
           ),
           const SizedBox(height: 12),
           Row(
@@ -4273,8 +4337,9 @@ class _EmbyPageState extends State<EmbyPage> {
 
                     List<String> tags = [];
                     if (container.isNotEmpty) tags.add(container);
-                    if (videoCodec.isNotEmpty && videoCodec != container)
+                    if (videoCodec.isNotEmpty && videoCodec != container) {
                       tags.add(videoCodec);
+                    }
 
                     if (tags.isNotEmpty) {
                       return '$name (${tags.join(' / ')})';
@@ -4316,8 +4381,9 @@ class _EmbyPageState extends State<EmbyPage> {
                           S.of(context).embyUnknown;
                     },
                     onChanged: (val) {
-                      if (val != null)
+                      if (val != null) {
                         setState(() => _selectedAudioStreamIndex = val);
+                      }
                     },
                   ),
                 ),
@@ -4339,11 +4405,15 @@ class _EmbyPageState extends State<EmbyPage> {
     required Function(dynamic) onChanged,
   }) {
     if (items.isEmpty) return const SizedBox();
+    final colors = EmbyColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     String getDisplayText(dynamic item) {
       if (displayBuilder != null) return displayBuilder(item);
-      if (displayKey != null)
+      if (displayKey != null) {
         return item[displayKey]?.toString() ?? S.of(context).embyUnknown;
+      }
       return S.of(context).embyUnknown;
     }
 
@@ -4355,17 +4425,23 @@ class _EmbyPageState extends State<EmbyPage> {
         children: [
           Row(
             children: [
-              Icon(icon, size: 14, color: Colors.black54),
+              Icon(icon, size: 14, color: colors.textSecondary),
               const SizedBox(width: 4),
-              Text(label,
-                  style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: colors.textSecondary),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 4),
           Text(text,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 13,
-                  color: Colors.black87,
+                  color: colors.textPrimary,
                   fontWeight: FontWeight.w500),
               maxLines: 1,
               overflow: TextOverflow.ellipsis),
@@ -4378,28 +4454,38 @@ class _EmbyPageState extends State<EmbyPage> {
       children: [
         Row(
           children: [
-            Icon(icon, size: 14, color: Colors.black54),
+            Icon(icon, size: 14, color: colors.textSecondary),
             const SizedBox(width: 4),
-            Text(label,
-                style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: colors.textSecondary),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 4),
         Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.5),
-            borderRadius: BorderRadius.circular(6),
+            color: colors.background.withValues(alpha: isDark ? 0.75 : 0.85),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.5),
+              width: 0.5,
+            ),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<dynamic>(
               value: value,
               isExpanded: true,
-              dropdownColor: const Color(0xFFF5F5F5), // 浅白色弹窗背景
-              icon: const Icon(Icons.keyboard_arrow_down,
-                  size: 18, color: Colors.black54),
-              style: const TextStyle(color: Colors.black87, fontSize: 13),
+              dropdownColor: colors.cardBackground,
+              icon: Icon(Icons.keyboard_arrow_down,
+                  size: 18, color: colors.textSecondary),
+              style: TextStyle(color: colors.textPrimary, fontSize: 13),
               items: items.map((item) {
                 return DropdownMenuItem<dynamic>(
                   value: item[valueKey],
@@ -4451,13 +4537,18 @@ class _EmbyPageState extends State<EmbyPage> {
       return const SizedBox();
     }
 
+    final colors = EmbyColors.of(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           S.of(context).embyStreamInfo,
-          style: const TextStyle(
-              fontSize: 15, fontWeight: FontWeight.w600, color: Colors.black87),
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: colors.textPrimary,
+          ),
         ),
         const SizedBox(height: 12),
         SingleChildScrollView(
@@ -4482,8 +4573,13 @@ class _EmbyPageState extends State<EmbyPage> {
   }
 
   Widget _buildStreamCard(String title, IconData icon, dynamic stream) {
-    if (stream == null || stream is! Map<String, dynamic>)
+    if (stream == null || stream is! Map<String, dynamic>) {
       return const SizedBox();
+    }
+
+    final colors = EmbyColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // 提取通用和特定的流属性
     final type = stream['Type'];
@@ -4576,49 +4672,58 @@ class _EmbyPageState extends State<EmbyPage> {
     }
 
     return Container(
-      width: 250,
+      width: 256,
       margin: const EdgeInsets.only(right: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.4),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.2)),
+        color: colors.cardBackground.withValues(alpha: isDark ? 0.78 : 0.72),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.65),
+          width: 0.5,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 18, color: Colors.black87),
+              Icon(icon, size: 18, color: scheme.primary),
               const SizedBox(width: 8),
               Text(
                 title,
-                style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           ...properties.entries.map((e) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
-                      width: 70,
+                      width: 72,
                       child: Text(
                         '${e.key}:',
-                        style: const TextStyle(
-                            color: Colors.black54, fontSize: 13),
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ),
                     Expanded(
                       child: Text(
                         e.value,
-                        style: const TextStyle(
-                            color: Colors.black87, fontSize: 13),
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 12.5,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ],
@@ -4630,17 +4735,18 @@ class _EmbyPageState extends State<EmbyPage> {
   }
 
   Widget _detailRow(String label, String value) {
+    final colors = EmbyColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 80,
+            width: 88,
             child: Text(
               label,
-              style: const TextStyle(
-                color: Colors.black54,
+              style: TextStyle(
+                color: colors.textSecondary,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),
@@ -4650,8 +4756,9 @@ class _EmbyPageState extends State<EmbyPage> {
             child: Text(
               value,
               style: TextStyle(
-                color: Colors.black87,
+                color: colors.textPrimary,
                 fontSize: 14,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -4666,7 +4773,7 @@ class _EmbyPageState extends State<EmbyPage> {
     if (_seriesSeasons.isEmpty) {
       return Center(
         child: Padding(
-          padding: EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16),
           child: CircularProgressIndicator(
             color: EmbyColors.of(context).primary,
             strokeWidth: 2,
@@ -4675,6 +4782,10 @@ class _EmbyPageState extends State<EmbyPage> {
       );
     }
 
+    final colors = EmbyColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -4682,8 +4793,8 @@ class _EmbyPageState extends State<EmbyPage> {
           children: [
             Text(
               S.of(context).embySeason,
-              style: const TextStyle(
-                color: Colors.black87,
+              style: TextStyle(
+                color: colors.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
               ),
@@ -4693,19 +4804,24 @@ class _EmbyPageState extends State<EmbyPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.4),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.white.withOpacity(0.2)),
+                color: colors.cardBackground
+                    .withValues(alpha: isDark ? 0.85 : 0.82),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: scheme.outlineVariant
+                      .withValues(alpha: isDark ? 0.55 : 0.65),
+                  width: 0.5,
+                ),
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
                   value: _selectedSeasonIndex < _seriesSeasons.length
                       ? _selectedSeasonIndex
                       : 0,
-                  dropdownColor: const Color(0xFFF5F5F5), // 浅白弹窗背景
-                  iconEnabledColor: Colors.black54,
-                  style: const TextStyle(
-                    color: Colors.black87,
+                  dropdownColor: colors.cardBackground,
+                  iconEnabledColor: colors.textSecondary,
+                  style: TextStyle(
+                    color: colors.textPrimary,
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                   ),
@@ -4744,7 +4860,7 @@ class _EmbyPageState extends State<EmbyPage> {
     if (episodes == null) {
       return Center(
         child: Padding(
-          padding: EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16),
           child: CircularProgressIndicator(
             color: EmbyColors.of(context).primary,
             strokeWidth: 2,
@@ -4754,6 +4870,8 @@ class _EmbyPageState extends State<EmbyPage> {
     }
 
     final bool showScrollButtons = episodes.length > 4;
+    final colors = EmbyColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
 
     return SizedBox(
       height: 180,
@@ -4779,11 +4897,15 @@ class _EmbyPageState extends State<EmbyPage> {
                   width: 240,
                   margin: const EdgeInsets.only(right: 12),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: colors.cardBackground,
                     borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: scheme.outlineVariant.withValues(alpha: 0.45),
+                      width: 0.5,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
+                        color: Colors.black.withValues(alpha: 0.12),
                         blurRadius: 10,
                         offset: const Offset(0, 4),
                       ),
@@ -4798,11 +4920,11 @@ class _EmbyPageState extends State<EmbyPage> {
                           _imageUrl(epId),
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => Container(
-                            color: EmbyColors.of(context).primaryLight,
+                            color: colors.primaryLight,
                             child: Center(
                               child: Icon(
                                 Icons.tv_rounded,
-                                color: EmbyColors.of(context).textTertiary,
+                                color: colors.textTertiary,
                                 size: 40,
                               ),
                             ),
@@ -4816,7 +4938,7 @@ class _EmbyPageState extends State<EmbyPage> {
                                 end: Alignment.bottomCenter,
                                 colors: [
                                   Colors.transparent,
-                                  Colors.black.withOpacity(0.7),
+                                  Colors.black.withValues(alpha: 0.72),
                                 ],
                                 stops: const [0.5, 1.0],
                               ),
@@ -4837,6 +4959,7 @@ class _EmbyPageState extends State<EmbyPage> {
                                   color: Colors.white,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
+                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -4846,7 +4969,7 @@ class _EmbyPageState extends State<EmbyPage> {
                                 Text(
                                   epName,
                                   style: TextStyle(
-                                    color: Colors.white.withOpacity(0.8),
+                                    color: Colors.white.withValues(alpha: 0.8),
                                     fontSize: 12,
                                   ),
                                   maxLines: 1,
@@ -4862,14 +4985,12 @@ class _EmbyPageState extends State<EmbyPage> {
                               width: 48,
                               height: 48,
                               decoration: BoxDecoration(
-                                color: EmbyColors.of(context)
-                                    .primary
-                                    .withOpacity(0.9),
+                                color: scheme.primary.withValues(alpha: 0.92),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.play_arrow_rounded,
-                                color: Colors.white,
+                                color: scheme.onPrimary,
                                 size: 28,
                               ),
                             ),
@@ -4918,6 +5039,11 @@ class _EmbyPageState extends State<EmbyPage> {
       position.maxScrollExtent,
     );
 
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _episodeScrollController.jumpTo(target.toDouble());
+      return;
+    }
+
     await _episodeScrollController.animateTo(
       target.toDouble(),
       duration: const Duration(milliseconds: 240),
@@ -4929,12 +5055,19 @@ class _EmbyPageState extends State<EmbyPage> {
     required IconData icon,
     required VoidCallback onTap,
   }) {
+    final colors = EmbyColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Material(
-        color: Colors.white,
-        elevation: 6,
-        shadowColor: Colors.black.withOpacity(0.12),
-        shape: const CircleBorder(),
+        color: colors.cardBackground,
+        elevation: 4,
+        shadowColor: Colors.black.withValues(alpha: 0.16),
+        shape: CircleBorder(
+          side: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.55),
+            width: 0.5,
+          ),
+        ),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
@@ -4943,7 +5076,7 @@ class _EmbyPageState extends State<EmbyPage> {
             height: 36,
             child: Icon(
               icon,
-              color: EmbyColors.of(context).textPrimary,
+              color: colors.textPrimary,
             ),
           ),
         ),

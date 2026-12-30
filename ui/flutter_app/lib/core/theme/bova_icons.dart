@@ -12,11 +12,11 @@ class BovaIcons {
   BovaIcons._();
 
   static const BovaIconPair home = BovaIconPair(
-    outline: Icons.home_outlined,
-    filled: Icons.home_rounded,
+    outline: CupertinoIcons.house,
+    filled: CupertinoIcons.house_fill,
   );
-  static const IconData homeOutline = Icons.home_outlined;
-  static const IconData homeFilled = Icons.home_rounded;
+  static const IconData homeOutline = CupertinoIcons.house;
+  static const IconData homeFilled = CupertinoIcons.house_fill;
 
   static const BovaIconPair player = BovaIconPair(
     outline: CupertinoIcons.play_circle,
@@ -111,13 +111,13 @@ class BovaIcons {
   );
   static const IconData deleteOutline = CupertinoIcons.trash;
 
-  static const IconData searchOutline = Icons.search_rounded;
-  static const IconData bookmarkOutline = Icons.bookmark_border_rounded;
-  static const IconData bookmarkFilled = Icons.bookmark_rounded;
+  static const IconData searchOutline = CupertinoIcons.search;
+  static const IconData bookmarkOutline = CupertinoIcons.bookmark;
+  static const IconData bookmarkFilled = CupertinoIcons.bookmark_fill;
   static const IconData bellOutline = Icons.notifications_none_rounded;
   static const IconData bellFilled = Icons.notifications_rounded;
-  static const IconData settingsOutline = Icons.settings_outlined;
-  static const IconData settingsFilled = Icons.settings_rounded;
+  static const IconData settingsOutline = CupertinoIcons.gear_alt;
+  static const IconData settingsFilled = CupertinoIcons.gear_alt_fill;
   static const IconData chevronRight = CupertinoIcons.chevron_right;
   static const IconData folderOpen = CupertinoIcons.folder_open;
 }

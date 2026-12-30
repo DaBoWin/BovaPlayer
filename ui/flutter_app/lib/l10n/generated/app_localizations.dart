@@ -247,6 +247,60 @@ abstract class S {
   /// **'Click the folder icon at top right to select a video'**
   String get playerNoVideoHint;
 
+  /// No description provided for @switchHomeSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch content source'**
+  String get switchHomeSource;
+
+  /// No description provided for @manageHomeSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage content sources…'**
+  String get manageHomeSources;
+
+  /// No description provided for @playerOpenLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Open URL'**
+  String get playerOpenLink;
+
+  /// No description provided for @playerLinkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a video or live stream URL'**
+  String get playerLinkHint;
+
+  /// No description provided for @playerRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently Opened'**
+  String get playerRecent;
+
+  /// No description provided for @playerOpenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a video file or open a link to a video or live stream.'**
+  String get playerOpenHint;
+
+  /// No description provided for @authShowPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get authShowPassword;
+
+  /// No description provided for @authHidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get authHidePassword;
+
+  /// No description provided for @bookmarkUnsave.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove bookmark'**
+  String get bookmarkUnsave;
+
   /// No description provided for @playerSelectFile.
   ///
   /// In en, this message translates to:
@@ -598,26 +652,44 @@ abstract class S {
   /// No description provided for @discoverHotWall.
   ///
   /// In en, this message translates to:
-  /// **'Hot Wall'**
+  /// **'Popular Now'**
   String get discoverHotWall;
 
   /// No description provided for @discoverHotWallSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'A live grid of high-interest titles pulled from TMDB.'**
+  /// **'Movies and shows people are watching now'**
   String get discoverHotWallSubtitle;
 
   /// No description provided for @discoverTmdbCredentials.
   ///
   /// In en, this message translates to:
-  /// **'{title} needs TMDB credentials'**
+  /// **'Set up {title}'**
   String discoverTmdbCredentials(String title);
 
   /// No description provided for @discoverTmdbCredentialsHint.
   ///
   /// In en, this message translates to:
-  /// **'Add your Read Access Token or API Key under Settings → TMDB Credentials to load posters, trending titles and featured art.'**
+  /// **'Connect TMDB to see recommendations and search for movies and shows. You can play files and links without setting it up.'**
   String get discoverTmdbCredentialsHint;
+
+  /// No description provided for @discoverConfigureTmdb.
+  ///
+  /// In en, this message translates to:
+  /// **'Set Up TMDB'**
+  String get discoverConfigureTmdb;
+
+  /// No description provided for @discoverOpenPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Player'**
+  String get discoverOpenPlayer;
+
+  /// No description provided for @playerInvalidLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid HTTP, HTTPS, RTSP or RTMP link.'**
+  String get playerInvalidLink;
 
   /// No description provided for @discoverSearchResultsFor.
   ///
@@ -658,13 +730,13 @@ abstract class S {
   /// No description provided for @discoverTmdbNotConfigured.
   ///
   /// In en, this message translates to:
-  /// **'TMDB not configured'**
+  /// **'Set up search'**
   String get discoverTmdbNotConfigured;
 
   /// No description provided for @discoverTmdbNotConfiguredHint.
   ///
   /// In en, this message translates to:
-  /// **'Add a Read Access Token or API Key under Settings → TMDB Credentials to search.'**
+  /// **'Add a TMDB read access token or API key to search for movies and shows.'**
   String get discoverTmdbNotConfiguredHint;
 
   /// No description provided for @discoverStartSearching.
@@ -700,7 +772,7 @@ abstract class S {
   /// No description provided for @discoverNoBookmarksHint.
   ///
   /// In en, this message translates to:
-  /// **'Save titles from the featured hero or search results and they will show up here.'**
+  /// **'Tap the bookmark on a poster or search result to save it here.'**
   String get discoverNoBookmarksHint;
 
   /// No description provided for @discoverBookmarkCount.
@@ -2593,6 +2665,108 @@ abstract class S {
   /// **'Chinese (Simplified)'**
   String get settingsLanguageZh;
 
+  /// No description provided for @settingsGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get settingsGeneral;
+
+  /// No description provided for @settingsTabJson.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON Web Sources'**
+  String get settingsTabJson;
+
+  /// No description provided for @settingsTabJs.
+  ///
+  /// In en, this message translates to:
+  /// **'JS Sources'**
+  String get settingsTabJs;
+
+  /// No description provided for @settingsTabVod.
+  ///
+  /// In en, this message translates to:
+  /// **'VOD Sources'**
+  String get settingsTabVod;
+
+  /// No description provided for @settingsTabM3u.
+  ///
+  /// In en, this message translates to:
+  /// **'M3U Live Sources'**
+  String get settingsTabM3u;
+
+  /// No description provided for @settingsTabQuark.
+  ///
+  /// In en, this message translates to:
+  /// **'Quark Drive'**
+  String get settingsTabQuark;
+
+  /// No description provided for @settingsThemeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Light, Dark and Pro themes'**
+  String get settingsThemeSubtitle;
+
+  /// No description provided for @settingsLanguageSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the language used across the app'**
+  String get settingsLanguageSubtitle;
+
+  /// No description provided for @settingsContentSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Content Sources'**
+  String get settingsContentSources;
+
+  /// No description provided for @settingsManageSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage {source}'**
+  String settingsManageSource(String source);
+
+  /// No description provided for @settingsSourcesAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None added} =1{1 added} other{{count} added}}'**
+  String settingsSourcesAdded(int count);
+
+  /// No description provided for @settingsQuarkSignedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in as {account}'**
+  String settingsQuarkSignedIn(String account);
+
+  /// No description provided for @settingsQuarkSignedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Not signed in. Sign in to play Quark Drive resources.'**
+  String get settingsQuarkSignedOut;
+
+  /// No description provided for @settingsNextField.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get settingsNextField;
+
+  /// No description provided for @settingsDoneField.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get settingsDoneField;
+
+  /// No description provided for @settingsTmdbShowToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Show credential'**
+  String get settingsTmdbShowToken;
+
+  /// No description provided for @settingsTmdbHideToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide credential'**
+  String get settingsTmdbHideToken;
+
   /// No description provided for @authLoginTitle.
   ///
   /// In en, this message translates to:
@@ -2602,7 +2776,7 @@ abstract class S {
   /// No description provided for @authLoginSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Enter email and password, or sign in with GitHub.'**
+  /// **'Sign in to BovaPlayer with your email and password.'**
   String get authLoginSubtitle;
 
   /// No description provided for @authEmailLabel.

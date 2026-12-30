@@ -91,6 +91,34 @@ class SEn extends S {
       'Click the folder icon at top right to select a video';
 
   @override
+  String get switchHomeSource => 'Switch content source';
+
+  @override
+  String get manageHomeSources => 'Manage content sources…';
+
+  @override
+  String get playerOpenLink => 'Open URL';
+
+  @override
+  String get playerLinkHint => 'Enter a video or live stream URL';
+
+  @override
+  String get playerRecent => 'Recently Opened';
+
+  @override
+  String get playerOpenHint =>
+      'Choose a video file or open a link to a video or live stream.';
+
+  @override
+  String get authShowPassword => 'Show password';
+
+  @override
+  String get authHidePassword => 'Hide password';
+
+  @override
+  String get bookmarkUnsave => 'Remove bookmark';
+
+  @override
   String get playerSelectFile => 'Select Video File';
 
   @override
@@ -281,20 +309,30 @@ class SEn extends S {
   String get discoverFeatured => 'Featured';
 
   @override
-  String get discoverHotWall => 'Hot Wall';
+  String get discoverHotWall => 'Popular Now';
 
   @override
   String get discoverHotWallSubtitle =>
-      'A live grid of high-interest titles pulled from TMDB.';
+      'Movies and shows people are watching now';
 
   @override
   String discoverTmdbCredentials(String title) {
-    return '$title needs TMDB credentials';
+    return 'Set up $title';
   }
 
   @override
   String get discoverTmdbCredentialsHint =>
-      'Add your Read Access Token or API Key under Settings → TMDB Credentials to load posters, trending titles and featured art.';
+      'Connect TMDB to see recommendations and search for movies and shows. You can play files and links without setting it up.';
+
+  @override
+  String get discoverConfigureTmdb => 'Set Up TMDB';
+
+  @override
+  String get discoverOpenPlayer => 'Open Player';
+
+  @override
+  String get playerInvalidLink =>
+      'Enter a valid HTTP, HTTPS, RTSP or RTMP link.';
 
   @override
   String discoverSearchResultsFor(String query) {
@@ -318,11 +356,11 @@ class SEn extends S {
       'Type a title to search TMDB and jump straight into your libraries.';
 
   @override
-  String get discoverTmdbNotConfigured => 'TMDB not configured';
+  String get discoverTmdbNotConfigured => 'Set up search';
 
   @override
   String get discoverTmdbNotConfiguredHint =>
-      'Add a Read Access Token or API Key under Settings → TMDB Credentials to search.';
+      'Add a TMDB read access token or API key to search for movies and shows.';
 
   @override
   String get discoverStartSearching => 'Start searching';
@@ -343,7 +381,7 @@ class SEn extends S {
 
   @override
   String get discoverNoBookmarksHint =>
-      'Save titles from the featured hero or search results and they will show up here.';
+      'Tap the bookmark on a poster or search result to save it here.';
 
   @override
   String discoverBookmarkCount(int count) {
@@ -1405,11 +1443,77 @@ class SEn extends S {
   String get settingsLanguageZh => 'Chinese (Simplified)';
 
   @override
+  String get settingsGeneral => 'General';
+
+  @override
+  String get settingsTabJson => 'JSON Web Sources';
+
+  @override
+  String get settingsTabJs => 'JS Sources';
+
+  @override
+  String get settingsTabVod => 'VOD Sources';
+
+  @override
+  String get settingsTabM3u => 'M3U Live Sources';
+
+  @override
+  String get settingsTabQuark => 'Quark Drive';
+
+  @override
+  String get settingsThemeSubtitle => 'Light, Dark and Pro themes';
+
+  @override
+  String get settingsLanguageSubtitle =>
+      'Choose the language used across the app';
+
+  @override
+  String get settingsContentSources => 'Content Sources';
+
+  @override
+  String settingsManageSource(String source) {
+    return 'Manage $source';
+  }
+
+  @override
+  String settingsSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count added',
+      one: '1 added',
+      zero: 'None added',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsQuarkSignedIn(String account) {
+    return 'Signed in as $account';
+  }
+
+  @override
+  String get settingsQuarkSignedOut =>
+      'Not signed in. Sign in to play Quark Drive resources.';
+
+  @override
+  String get settingsNextField => 'Next';
+
+  @override
+  String get settingsDoneField => 'Done';
+
+  @override
+  String get settingsTmdbShowToken => 'Show credential';
+
+  @override
+  String get settingsTmdbHideToken => 'Hide credential';
+
+  @override
   String get authLoginTitle => 'Sign In';
 
   @override
   String get authLoginSubtitle =>
-      'Enter email and password, or sign in with GitHub.';
+      'Sign in to BovaPlayer with your email and password.';
 
   @override
   String get authEmailLabel => 'Email Address';

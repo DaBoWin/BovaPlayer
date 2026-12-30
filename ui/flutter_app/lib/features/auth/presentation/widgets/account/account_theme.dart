@@ -35,32 +35,30 @@ class AccountColors {
   Color get accent => isSpecial ? _neon : colorScheme.primary;
 
   Color get accentSoft => isSpecial
-      ? _neon.withValues(alpha: 0.10)
+      ? _neon.withValues(alpha: 0.12)
       : isDark
-          ? colorScheme.primary.withValues(alpha: 0.15)
-          : const Color(0xFFFCE7F3);
+          ? colorScheme.primary.withValues(alpha: 0.16)
+          : DesignSystem.brandPrimaryLight;
 
   Color get canvas => isSpecial
       ? (isSweetie ? AppTheme.sweetieBg : AppTheme.cyberBg)
-      : isDark
-          ? const Color(0xFF111114)
-          : const Color(0xFFF1F3F6);
+      : colorScheme.surface;
 
   Color get panel => isSpecial
       ? (isSweetie ? AppTheme.sweetieCard : AppTheme.cyberCard)
       : isDark
-          ? const Color(0xFF1A1A1F)
+          ? colorScheme.surfaceContainerHighest
           : Colors.white;
 
   Color get panelBorder => isSpecial
-      ? _neon.withValues(alpha: 0.12)
+      ? _neon.withValues(alpha: 0.18)
       : isDark
-          ? const Color(0xFF2A2A30)
-          : const Color(0xFFE7EAF0);
+          ? colorScheme.outlineVariant
+          : DesignSystem.neutral200;
 
   Color get textPrimary => colorScheme.onSurface;
-  Color get textSecondary => colorScheme.onSurface.withValues(alpha: 0.6);
-  Color get textTertiary => colorScheme.onSurface.withValues(alpha: 0.4);
+  Color get textSecondary => colorScheme.onSurfaceVariant;
+  Color get textTertiary => colorScheme.onSurface.withValues(alpha: 0.5);
 
   Color get overlayWhite => isDark || isCyberpunk
       ? Colors.white.withValues(alpha: 0.06)
@@ -100,29 +98,42 @@ class AccountPalette {
   });
 
   static AccountPalette forType(AccountType type, AccountColors c) {
+    final dark = c.isDark || c.isCyberpunk;
     switch (type) {
       case AccountType.free:
-        return const AccountPalette(
-          base: Color(0xFFFBCFE8),
-          surface: Color(0xFFFFF4FA),
-          deep: DesignSystem.brandPrimary,
-          text: DesignSystem.brandPrimary,
+        return AccountPalette(
+          base: dark
+              ? c.colorScheme.primary.withValues(alpha: 0.28)
+              : const Color(0xFFFBCFE8),
+          surface: dark
+              ? c.colorScheme.primary.withValues(alpha: 0.14)
+              : const Color(0xFFFFF4FA),
+          deep: dark ? c.colorScheme.primary : DesignSystem.brandPrimary,
+          text: dark ? c.colorScheme.primary : DesignSystem.brandPrimary,
           icon: Icons.person_outline,
         );
       case AccountType.pro:
-        return const AccountPalette(
-          base: Color(0xFFFFD8BD),
-          surface: Color(0xFFFFF3E8),
-          deep: AppTheme.sweetiePeachGlow,
-          text: Color(0xFFB56A1F),
+        return AccountPalette(
+          base: dark
+              ? DesignSystem.proGradientEnd.withValues(alpha: 0.28)
+              : const Color(0xFFFFD8BD),
+          surface: dark
+              ? DesignSystem.proGradientStart.withValues(alpha: 0.18)
+              : const Color(0xFFFFF3E8),
+          deep: dark ? DesignSystem.proGradientEnd : AppTheme.sweetiePeachGlow,
+          text: dark ? const Color(0xFFD8B4FE) : const Color(0xFFB56A1F),
           icon: Icons.workspace_premium_outlined,
         );
       case AccountType.lifetime:
-        return const AccountPalette(
-          base: Color(0xFFFEF3C7),
-          surface: Color(0xFFFFFBEB),
-          deep: DesignSystem.accent700,
-          text: DesignSystem.accent700,
+        return AccountPalette(
+          base: dark
+              ? DesignSystem.accent500.withValues(alpha: 0.26)
+              : const Color(0xFFFEF3C7),
+          surface: dark
+              ? DesignSystem.accent600.withValues(alpha: 0.16)
+              : const Color(0xFFFFFBEB),
+          deep: dark ? DesignSystem.accent400 : DesignSystem.accent700,
+          text: dark ? DesignSystem.accent300 : DesignSystem.accent700,
           icon: Icons.auto_awesome_outlined,
         );
     }

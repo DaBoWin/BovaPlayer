@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/design_system.dart';
@@ -9,25 +10,44 @@ import 'discover_poster_card.dart';
 String _resolveKey(BuildContext context, String key) {
   final l10n = S.of(context);
   switch (key) {
-    case 'discoverTrendingNow': return l10n.discoverTrendingNow;
-    case 'discoverTrendingNowSub': return l10n.discoverTrendingNowSub;
-    case 'discoverPopularMovies': return l10n.discoverPopularMovies;
-    case 'discoverPopularMoviesSub': return l10n.discoverPopularMoviesSub;
-    case 'discoverPopularTV': return l10n.discoverPopularTV;
-    case 'discoverPopularTVSub': return l10n.discoverPopularTVSub;
-    case 'discoverTrendingMovies': return l10n.discoverTrendingMovies;
-    case 'discoverTrendingMoviesSub': return l10n.discoverTrendingMoviesSub;
-    case 'discoverNowPlaying': return l10n.discoverNowPlaying;
-    case 'discoverNowPlayingSub': return l10n.discoverNowPlayingSub;
-    case 'discoverMovies': return l10n.discoverMovies;
-    case 'discoverMoviesSub': return l10n.discoverMoviesSub;
-    case 'discoverTrendingShows': return l10n.discoverTrendingShows;
-    case 'discoverTrendingShowsSub': return l10n.discoverTrendingShowsSub;
-    case 'discoverPopularTVShows': return l10n.discoverPopularTVShows;
-    case 'discoverPopularTVShowsSub': return l10n.discoverPopularTVShowsSub;
-    case 'discoverTV': return l10n.discoverTV;
-    case 'discoverTVSub': return l10n.discoverTVSub;
-    default: return key;
+    case 'discoverTrendingNow':
+      return l10n.discoverTrendingNow;
+    case 'discoverTrendingNowSub':
+      return l10n.discoverTrendingNowSub;
+    case 'discoverPopularMovies':
+      return l10n.discoverPopularMovies;
+    case 'discoverPopularMoviesSub':
+      return l10n.discoverPopularMoviesSub;
+    case 'discoverPopularTV':
+      return l10n.discoverPopularTV;
+    case 'discoverPopularTVSub':
+      return l10n.discoverPopularTVSub;
+    case 'discoverTrendingMovies':
+      return l10n.discoverTrendingMovies;
+    case 'discoverTrendingMoviesSub':
+      return l10n.discoverTrendingMoviesSub;
+    case 'discoverNowPlaying':
+      return l10n.discoverNowPlaying;
+    case 'discoverNowPlayingSub':
+      return l10n.discoverNowPlayingSub;
+    case 'discoverMovies':
+      return l10n.discoverMovies;
+    case 'discoverMoviesSub':
+      return l10n.discoverMoviesSub;
+    case 'discoverTrendingShows':
+      return l10n.discoverTrendingShows;
+    case 'discoverTrendingShowsSub':
+      return l10n.discoverTrendingShowsSub;
+    case 'discoverPopularTVShows':
+      return l10n.discoverPopularTVShows;
+    case 'discoverPopularTVShowsSub':
+      return l10n.discoverPopularTVShowsSub;
+    case 'discoverTV':
+      return l10n.discoverTV;
+    case 'discoverTVSub':
+      return l10n.discoverTVSub;
+    default:
+      return key;
   }
 }
 
@@ -103,6 +123,10 @@ class _DiscoverSectionRowState extends State<DiscoverSectionRow> {
       0.0,
       _scrollController.position.maxScrollExtent,
     );
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scrollController.jumpTo(target);
+      return;
+    }
     await _scrollController.animateTo(
       target,
       duration: const Duration(milliseconds: 360),
@@ -115,17 +139,12 @@ class _DiscoverSectionRowState extends State<DiscoverSectionRow> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 700;
-        final cardWidth = constraints.maxWidth >= 1500
-            ? 188.0
-            : constraints.maxWidth >= 1260
-                ? 176.0
-                : constraints.maxWidth >= 1024
-                    ? 164.0
-                    : isMobile
-                        ? 172.0
-                        : 156.0;
-        const gap = DesignSystem.space5;
-        final rowHeight = cardWidth / 0.704 + (isMobile ? 138 : 114);
+        final cardWidth = isMobile
+            ? (constraints.maxWidth * 0.42).clamp(132.0, 170.0)
+            : (constraints.maxWidth / 6).clamp(156.0, 204.0);
+        final gap = isMobile ? 12.0 : 18.0;
+        final rowHeight = DiscoverPosterCard.extent(context, cardWidth,
+            hasQuickPlay: widget.quickPlayBuilder != null);
         final scrollStep = (cardWidth + gap) * 3;
 
         return Column(
@@ -135,29 +154,9 @@ class _DiscoverSectionRowState extends State<DiscoverSectionRow> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _resolveKey(context, widget.section.titleKey),
-                        style: TextStyle(
-                          fontSize: 30,
-                          fontWeight: DesignSystem.weightMedium,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                          letterSpacing: 0,
-                          height: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _resolveKey(context, widget.section.subtitleKey),
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
+                  child: DiscoverSectionHeading(
+                    title: _resolveKey(context, widget.section.titleKey),
+                    subtitle: _resolveKey(context, widget.section.subtitleKey),
                   ),
                 ),
                 if (!isMobile)
@@ -169,7 +168,7 @@ class _DiscoverSectionRowState extends State<DiscoverSectionRow> {
                   ),
               ],
             ),
-            const SizedBox(height: DesignSystem.space5),
+            const SizedBox(height: DesignSystem.space4),
             SizedBox(
               height: rowHeight,
               child: ListView.separated(
@@ -177,7 +176,7 @@ class _DiscoverSectionRowState extends State<DiscoverSectionRow> {
                 scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,
                 itemCount: widget.section.items.length,
-                separatorBuilder: (_, __) => const SizedBox(width: gap),
+                separatorBuilder: (_, __) => SizedBox(width: gap),
                 itemBuilder: (context, index) {
                   final item = widget.section.items[index];
                   return SizedBox(
@@ -221,69 +220,54 @@ class _ScrollArrowGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.15)),
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: DesignSystem.space2,
-        vertical: 6,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _ArrowButton(
-            icon: Icons.chevron_left_rounded,
-            enabled: canScrollLeft,
-            onTap: onScrollLeft,
-          ),
-          const SizedBox(width: 2),
-          _ArrowButton(
-            icon: Icons.chevron_right_rounded,
-            enabled: canScrollRight,
-            onTap: onScrollRight,
-          ),
-        ],
-      ),
+    final l = MaterialLocalizations.of(context);
+    final style = IconButton.styleFrom(
+      iconSize: 16,
+      backgroundColor: scheme.onSurface.withValues(alpha: 0.07),
+      foregroundColor: scheme.onSurface,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: l.previousPageTooltip,
+          style: style,
+          icon: const Icon(CupertinoIcons.chevron_left),
+          onPressed: canScrollLeft ? onScrollLeft : null,
+        ),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: l.nextPageTooltip,
+          style: style,
+          icon: const Icon(CupertinoIcons.chevron_right),
+          onPressed: canScrollRight ? onScrollRight : null,
+        ),
+      ],
     );
   }
 }
 
-class _ArrowButton extends StatelessWidget {
-  const _ArrowButton({
-    required this.icon,
-    required this.enabled,
-    required this.onTap,
-  });
+class DiscoverSectionHeading extends StatelessWidget {
+  const DiscoverSectionHeading(
+      {super.key, required this.title, required this.subtitle});
 
-  final IconData icon;
-  final bool enabled;
-  final VoidCallback onTap;
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
-      child: AnimatedContainer(
-        duration: DesignSystem.durationFast,
-        curve: DesignSystem.easeOutQuart,
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: enabled ? Colors.transparent : Colors.transparent,
-          borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
-        ),
-        child: Icon(
-          icon,
-          size: 20,
-          color: enabled
-              ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5)
-              : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.2),
-        ),
-      ),
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+            header: true,
+            child: Text(title, style: theme.textTheme.headlineMedium)),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(subtitle, style: theme.textTheme.bodySmall),
+        ],
+      ],
     );
   }
 }

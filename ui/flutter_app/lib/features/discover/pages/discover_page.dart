@@ -1,9 +1,8 @@
+import 'package:flutter/cupertino.dart'
+    show CupertinoActivityIndicator, CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../../core/config/env_config.dart';
-import '../../../core/providers/theme_provider.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/design_system.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../settings/pages/settings_page.dart';
@@ -12,6 +11,7 @@ import '../models/discover_feed.dart';
 import '../models/discover_section.dart';
 import '../models/tmdb_media_item.dart';
 import '../widgets/discover_bookmark_button.dart';
+import '../widgets/discover_empty_state.dart';
 import '../widgets/discover_featured_hero.dart';
 import '../widgets/discover_latency_indicator.dart';
 import '../widgets/discover_matched_source_strip.dart';
@@ -33,6 +33,7 @@ class DiscoverPage extends StatefulWidget {
     this.isBookmarked,
     this.bookmarkListenable,
     this.onOpenSettings,
+    this.onOpenPlayer,
   });
 
   final DiscoverFeed feed;
@@ -48,6 +49,7 @@ class DiscoverPage extends StatefulWidget {
   final bool Function(TmdbMediaItem item)? isBookmarked;
   final Listenable? bookmarkListenable;
   final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenPlayer;
 
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
@@ -106,8 +108,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   String _itemKey(TmdbMediaItem item) => '${item.mediaType}-${item.id}';
 
-  List<Widget> _buildQuickPlayButtons(TmdbMediaItem item,
-      {bool compact = false}) {
+  List<Widget> _buildQuickPlayButtons(TmdbMediaItem item) {
     final resolver = widget.resolveLibraryMatches;
     final onQuickPlayMatch = widget.onQuickPlayMatch;
     if (resolver == null || onQuickPlayMatch == null) {
@@ -123,33 +124,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
             return const SizedBox.shrink();
           }
 
-          final limitedMatches =
-              compact ? matches.take(3).toList(growable: false) : matches;
-
-          if (compact) {
-            return DiscoverMatchedSourceStrip(
-              matches: limitedMatches,
-              onTap: (match) => onQuickPlayMatch(item, match),
-            );
-          }
-
-          final chips = [
-            for (final match in limitedMatches)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: _QuickPlayButton(
-                  key: ValueKey('${_itemKey(item)}-${match.source.id}'),
-                  label: match.source.name,
-                  latencyMs: match.responseTimeMs,
-                  onTap: () => onQuickPlayMatch(item, match),
-                ),
-              ),
-          ];
-
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: chips.map((chip) => chip.child!).toList(growable: false),
+          return DiscoverMatchedSourceStrip(
+            matches: matches,
+            onTap: (match) => onQuickPlayMatch(item, match),
           );
         },
       ),
@@ -176,107 +153,119 @@ class _DiscoverPageState extends State<DiscoverPage> {
           final hiddenCount = matches.length > 3 ? matches.length - 3 : 0;
           final l = S.of(context);
           final scheme = Theme.of(context).colorScheme;
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final pillBg = isDark
+              ? Color.alphaBlend(
+                  scheme.onSurface.withValues(alpha: 0.10),
+                  scheme.surfaceContainerHighest,
+                )
+              : Colors.white.withValues(alpha: 0.96);
+          final pillBorder = isDark
+              ? scheme.onSurface.withValues(alpha: 0.24)
+              : scheme.onSurface.withValues(alpha: 0.08);
 
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final match in visibleMatches)
-                _QuickPlayButton(
-                  key: ValueKey('${_itemKey(item)}-${match.source.id}'),
-                  label: match.source.name,
-                  latencyMs: match.responseTimeMs,
-                  onTap: () => onQuickPlayMatch(item, match),
-                ),
-              if (hiddenCount > 0)
-                PopupMenuButton<DiscoverLibraryMatch>(
-                  tooltip: l.discoverExpandSources(hiddenCount),
-                  onSelected: (match) => onQuickPlayMatch(item, match),
-                  color: scheme.surface,
-                  elevation: 10,
-                  offset: const Offset(0, 8),
-                  constraints: const BoxConstraints(
-                    minWidth: 220,
-                    maxWidth: 260,
-                    maxHeight: 280,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(
-                      color: scheme.outline.withValues(alpha: 0.15),
+          return Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final match in visibleMatches)
+                    _QuickPlayButton(
+                      key: ValueKey('${_itemKey(item)}-${match.source.id}'),
+                      label: match.source.name,
+                      latencyMs: match.responseTimeMs,
+                      onTap: () => onQuickPlayMatch(item, match),
                     ),
-                  ),
-                  padding: EdgeInsets.zero,
-                  itemBuilder: (context) => [
-                    for (final match in matches.skip(3))
-                      PopupMenuItem<DiscoverLibraryMatch>(
-                        value: match,
-                        height: 44,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
+                  if (hiddenCount > 0)
+                    PopupMenuButton<DiscoverLibraryMatch>(
+                      tooltip: l.discoverExpandSources(hiddenCount),
+                      onSelected: (match) => onQuickPlayMatch(item, match),
+                      color: scheme.surfaceContainerHigh,
+                      elevation: 10,
+                      offset: const Offset(0, 8),
+                      constraints: const BoxConstraints(
+                        minWidth: 220,
+                        maxWidth: 260,
+                        maxHeight: 280,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        side: BorderSide(
+                          color: scheme.outlineVariant,
                         ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.play_circle_fill_rounded,
-                              size: 15,
-                              color: _resolveAccent(context),
+                      ),
+                      padding: EdgeInsets.zero,
+                      itemBuilder: (context) => [
+                        for (final match in matches.skip(3))
+                          PopupMenuItem<DiscoverLibraryMatch>(
+                            value: match,
+                            height: 44,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                match.source.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: DesignSystem.textSm,
-                                  fontWeight: DesignSystem.weightSemibold,
-                                  color: scheme.onSurface,
-                                  letterSpacing: 0,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.play_circle_fill_rounded,
+                                  size: 15,
+                                  color: Theme.of(context).colorScheme.primary,
                                 ),
-                              ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    match.source.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: DesignSystem.textSm,
+                                      fontWeight: DesignSystem.weightSemibold,
+                                      color: scheme.onSurface,
+                                      letterSpacing: 0,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                DiscoverLatencyIndicator(
+                                  latencyMs: match.responseTimeMs,
+                                  compact: true,
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            DiscoverLatencyIndicator(
-                              latencyMs: match.responseTimeMs,
-                              compact: true,
+                          ),
+                      ],
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pillBg,
+                          borderRadius:
+                              BorderRadius.circular(DesignSystem.radiusFull),
+                          border: Border.all(
+                            color: pillBorder,
+                          ),
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          child: Text(
+                            '+$hiddenCount',
+                            style: TextStyle(
+                              fontSize: DesignSystem.textSm,
+                              fontWeight: DesignSystem.weightSemibold,
+                              color: scheme.onSurface,
+                              letterSpacing: 0,
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                  ],
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 9,
                     ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? scheme.surface
-                          : Colors.white.withValues(alpha: 0.96),
-                      borderRadius:
-                          BorderRadius.circular(DesignSystem.radiusFull),
-                      border: Border.all(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? scheme.outline.withValues(alpha: 0.15)
-                            : scheme.onSurface.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    child: Text(
-                      '+$hiddenCount',
-                      style: TextStyle(
-                        fontSize: DesignSystem.textSm,
-                        fontWeight: DesignSystem.weightSemibold,
-                        color: scheme.onSurface,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
+                ],
+              ));
         },
       ),
     ];
@@ -318,26 +307,85 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return AnimatedBuilder(
       animation: animation,
       builder: (context, _) {
+        final l = S.of(context);
         if (!_controller.isConfigured) {
-          return _ConfigurationEmptyState(
-            feed: widget.feed,
-            onOpenSettings: widget.onOpenSettings,
+          final title = switch (widget.feed) {
+            DiscoverFeed.home => l.mobileNavDiscover,
+            DiscoverFeed.movies => l.navMovies,
+            DiscoverFeed.shows => l.navShows,
+          };
+          return SafeArea(
+            top: false,
+            child: DiscoverEmptyState(
+              tone: DiscoverEmptyTone.welcome,
+              icon: CupertinoIcons.film,
+              title: l.discoverTmdbCredentials(title),
+              subtitle: l.discoverTmdbCredentialsHint,
+              actionKey: const ValueKey('discover-configure-tmdb'),
+              actionLabel: l.discoverConfigureTmdb,
+              actionIcon: CupertinoIcons.gear_alt,
+              secondaryKey: const ValueKey('discover-open-player'),
+              secondaryLabel: l.discoverOpenPlayer,
+              secondaryIcon: CupertinoIcons.play_circle,
+              onSecondary: widget.onOpenPlayer,
+              onAction: widget.onOpenSettings ??
+                  () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const SettingsPage()),
+                      ),
+            ),
           );
         }
 
         if (_controller.isLoading && _controller.payload == null) {
-          return const _DiscoverLoadingState();
+          return const Center(
+            child: CupertinoActivityIndicator(radius: 13),
+          );
         }
 
         if (_controller.errorMessage != null && _controller.payload == null) {
-          return _DiscoverErrorState(
-            message: _controller.errorMessage!,
-            onRetry: _controller.refresh,
+          return SafeArea(
+            top: false,
+            child: DiscoverEmptyState(
+              tone: DiscoverEmptyTone.error,
+              icon: CupertinoIcons.wifi_slash,
+              title: l.discoverUnableToLoad,
+              subtitle: l.settingsTmdbTestNetworkError,
+              actionLabel: l.discoverTryAgain,
+              actionIcon: CupertinoIcons.arrow_clockwise,
+              onAction: _controller.refresh,
+            ),
           );
         }
 
         final payload = _controller.payload ??
             const DiscoverPayload(featured: null, wallItems: [], sections: []);
+        final hasContent = payload.featured != null ||
+            payload.wallItems.isNotEmpty ||
+            payload.sections.any((section) => section.items.isNotEmpty);
+
+        if (!hasContent) {
+          return RefreshIndicator(
+            color: Theme.of(context).colorScheme.primary,
+            onRefresh: _controller.refresh,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics()),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: DiscoverEmptyState(
+                    icon: CupertinoIcons.film,
+                    title: l.discoverNoResults,
+                    subtitle: l.discoverNoResultsHint,
+                    actionLabel: l.discoverTryAgain,
+                    actionIcon: CupertinoIcons.arrow_clockwise,
+                    onAction: _controller.refresh,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
 
         return RefreshIndicator(
           color: Theme.of(context).colorScheme.primary,
@@ -349,29 +397,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   : constraints.maxWidth >= 768
                       ? 24.0
                       : 16.0;
-              final wallColumns = constraints.maxWidth >= 1560
-                  ? 6
-                  : constraints.maxWidth >= 1320
-                      ? 5
-                      : constraints.maxWidth >= 1024
-                          ? 4
-                          : constraints.maxWidth >= 700
-                              ? 3
-                              : 2;
-              final wallCardWidth = (constraints.maxWidth -
-                      horizontalPadding * 2 -
-                      (wallColumns - 1) * 18) /
-                  wallColumns;
-              final wallCardExtent =
-                  wallCardWidth / 0.704 + (isMobile ? 140 : 118);
               return CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(
                     parent: BouncingScrollPhysics()),
                 slivers: [
                   if (payload.featured case final TmdbMediaItem featured)
                     SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                          horizontalPadding, 24, horizontalPadding, 28),
+                      padding: EdgeInsets.fromLTRB(horizontalPadding,
+                          isMobile ? 16 : 20, horizontalPadding, 26),
                       sliver: SliverToBoxAdapter(
                         child: DiscoverFeaturedHero(
                           item: featured,
@@ -394,9 +427,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   if (payload.wallItems.isNotEmpty)
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
-                          horizontalPadding, 8, horizontalPadding, 24),
+                          horizontalPadding, 0, horizontalPadding, 16),
                       sliver: SliverToBoxAdapter(
-                        child: _SectionIntro(
+                        child: DiscoverSectionHeading(
                           title: S.of(context).discoverHotWall,
                           subtitle: S.of(context).discoverHotWallSubtitle,
                         ),
@@ -406,28 +439,21 @@ class _DiscoverPageState extends State<DiscoverPage> {
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
                           horizontalPadding, 0, horizontalPadding, 36),
-                      sliver: SliverGrid(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final item = payload.wallItems[index];
-                            return DiscoverPosterCard(
-                              item: item,
-                              posterUrl: _controller.imageUrl(item.posterPath,
-                                  size: 'w500'),
-                              onTap: () => _handleItemTap(item),
-                              quickPlayButtons:
-                                  _buildQuickPlayButtons(item, compact: true),
-                              overlayAction: _buildBookmarkOverlay(item),
-                            );
-                          },
-                          childCount: payload.wallItems.length,
-                        ),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: wallColumns,
-                          crossAxisSpacing: 18,
-                          mainAxisSpacing: 22,
-                          mainAxisExtent: wallCardExtent,
-                        ),
+                      sliver: DiscoverPosterGrid(
+                        itemCount: payload.wallItems.length,
+                        hasQuickPlay: widget.resolveLibraryMatches != null &&
+                            widget.onQuickPlayMatch != null,
+                        itemBuilder: (context, index) {
+                          final item = payload.wallItems[index];
+                          return DiscoverPosterCard(
+                            item: item,
+                            posterUrl: _controller.imageUrl(item.posterPath,
+                                size: 'w500'),
+                            onTap: () => _handleItemTap(item),
+                            quickPlayButtons: _buildQuickPlayButtons(item),
+                            overlayAction: _buildBookmarkOverlay(item),
+                          );
+                        },
                       ),
                     ),
                   for (final section in payload.sections)
@@ -439,14 +465,20 @@ class _DiscoverPageState extends State<DiscoverPage> {
                           section: section,
                           imageBuilder: _controller.imageUrl,
                           onItemTap: _handleItemTap,
-                          quickPlayBuilder: (item) =>
-                              _buildQuickPlayButtons(item, compact: true),
+                          quickPlayBuilder:
+                              widget.resolveLibraryMatches == null ||
+                                      widget.onQuickPlayMatch == null
+                                  ? null
+                                  : _buildQuickPlayButtons,
                           overlayActionBuilder: _buildBookmarkOverlay,
                         ),
                       ),
                     ),
                   SliverToBoxAdapter(
-                    child: SizedBox(height: isMobile ? 116 : 36),
+                    child: SizedBox(
+                        height: DesignSystem.isDesktop(context)
+                            ? 36
+                            : MediaQuery.paddingOf(context).bottom + 24),
                   ),
                 ],
               );
@@ -495,16 +527,24 @@ class _QuickPlayButtonState extends State<_QuickPlayButton> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = _resolveAccent(context);
+    final accent = Theme.of(context).colorScheme.primary;
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final chipBg = _isCoolingDown
         ? (isDark
-            ? scheme.surfaceContainerHighest.withValues(alpha: 0.78)
+            ? Color.alphaBlend(
+                scheme.onSurface.withValues(alpha: 0.06),
+                scheme.surfaceContainerHighest,
+              )
             : scheme.surfaceContainerHighest.withValues(alpha: 0.92))
-        : (isDark ? scheme.surface : Colors.white.withValues(alpha: 0.96));
+        : (isDark
+            ? Color.alphaBlend(
+                scheme.onSurface.withValues(alpha: 0.10),
+                scheme.surfaceContainerHighest,
+              )
+            : Colors.white.withValues(alpha: 0.96));
     final borderColor = isDark
-        ? scheme.outline.withValues(alpha: 0.15)
+        ? scheme.onSurface.withValues(alpha: 0.24)
         : scheme.onSurface.withValues(alpha: 0.08);
     final shadowColor = isDark
         ? Colors.black.withValues(alpha: 0.20)
@@ -515,311 +555,72 @@ class _QuickPlayButtonState extends State<_QuickPlayButton> {
       onExit: (_) => setState(() => _isHovered = false),
       child: Opacity(
         opacity: _isCoolingDown ? 0.68 : 1,
-        child: GestureDetector(
-          onTap: _isCoolingDown ? null : _handleTap,
-          behavior: HitTestBehavior.opaque,
-          child: AnimatedContainer(
-            duration: DesignSystem.durationFast,
-            curve: DesignSystem.easeOutQuart,
-            transform: Matrix4.identity()
-              ..translateByDouble(
-                0.0,
-                _isHovered && !_isCoolingDown ? -2.0 : 0.0,
-                0.0,
-                1.0,
-              ),
-            constraints: const BoxConstraints(
-              maxWidth: 240,
-            ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 9,
-            ),
-            decoration: BoxDecoration(
-              color: chipBg,
-              borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
-              border: Border.all(color: borderColor),
-              boxShadow: _isHovered && !_isCoolingDown
-                  ? [
-                      BoxShadow(
-                        color: shadowColor,
-                        blurRadius: 18,
-                        offset: const Offset(0, 10),
-                      ),
-                    ]
-                  : const [],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.play_circle_fill_rounded,
-                  size: 16,
-                  color: _isCoolingDown
-                      ? scheme.onSurface.withValues(alpha: 0.52)
-                      : accent,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    fontSize: DesignSystem.textSm,
-                    fontWeight: DesignSystem.weightSemibold,
-                    color: scheme.onSurface.withValues(
-                      alpha: _isCoolingDown ? 0.62 : 1,
-                    ),
-                    letterSpacing: 0,
+        child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: _isCoolingDown ? null : _handleTap,
+              child: AnimatedContainer(
+                duration: DesignSystem.motion(context),
+                curve: DesignSystem.easeOutQuart,
+                transform: Matrix4.identity()
+                  ..translateByDouble(
+                    0.0,
+                    _isHovered && !_isCoolingDown ? -2.0 : 0.0,
+                    0.0,
+                    1.0,
                   ),
+                constraints: const BoxConstraints(
+                  maxWidth: 240,
+                  minHeight: 44,
                 ),
-                const SizedBox(width: 8),
-                DiscoverLatencyIndicator(latencyMs: widget.latencyMs),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionIntro extends StatelessWidget {
-  const _SectionIntro({
-    required this.title,
-    required this.subtitle,
-  });
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 34,
-            fontWeight: DesignSystem.weightMedium,
-            color: scheme.onSurface.withValues(alpha: 0.7),
-            letterSpacing: 0,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          subtitle,
-          style: TextStyle(
-            fontSize: DesignSystem.textBase,
-            color: scheme.onSurface.withValues(alpha: 0.5),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ConfigurationEmptyState extends StatelessWidget {
-  const _ConfigurationEmptyState({
-    required this.feed,
-    this.onOpenSettings,
-  });
-
-  final DiscoverFeed feed;
-  final VoidCallback? onOpenSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = _resolveAccent(context);
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final l = S.of(context);
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Container(
-          margin: const EdgeInsets.all(24),
-          padding: const EdgeInsets.all(28),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
-            border: Border.all(
-              color: isDark
-                  ? scheme.outline.withValues(alpha: 0.15)
-                  : DesignSystem.neutral200,
-            ),
-            boxShadow: DesignSystem.shadowMd,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 68,
-                height: 68,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(22),
+                  color: chipBg,
+                  borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+                  border: Border.all(color: borderColor),
+                  boxShadow: _isHovered && !_isCoolingDown
+                      ? [
+                          BoxShadow(
+                            color: shadowColor,
+                            blurRadius: 18,
+                            offset: const Offset(0, 10),
+                          ),
+                        ]
+                      : const [],
                 ),
-                child: Icon(Icons.movie_creation_outlined,
-                    color: accent, size: 30),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                l.discoverTmdbCredentials(feed.title),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: DesignSystem.weightSemibold,
-                  color: scheme.onSurface,
-                  letterSpacing: 0,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                l.discoverTmdbCredentialsHint,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: DesignSystem.textBase,
-                  color: scheme.onSurface.withValues(alpha: 0.5),
-                  height: 1.6,
-                ),
-              ),
-              const SizedBox(height: 22),
-              FilledButton.icon(
-                onPressed: onOpenSettings ??
-                    () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const SettingsPage()),
-                      );
-                    },
-                style: FilledButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(DesignSystem.radiusFull),
-                  ),
-                ),
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: Text(l.settingsTitle),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DiscoverLoadingState extends StatelessWidget {
-  const _DiscoverLoadingState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: CircularProgressIndicator(
-        color: Theme.of(context).colorScheme.primary,
-      ),
-    );
-  }
-}
-
-class _DiscoverErrorState extends StatelessWidget {
-  const _DiscoverErrorState({
-    required this.message,
-    required this.onRetry,
-  });
-
-  final String message;
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = _resolveAccent(context);
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final l = S.of(context);
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Container(
-          margin: const EdgeInsets.all(24),
-          padding: const EdgeInsets.all(28),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
-            border: Border.all(
-              color: isDark
-                  ? scheme.outline.withValues(alpha: 0.15)
-                  : DesignSystem.neutral200,
-            ),
-            boxShadow: DesignSystem.shadowMd,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.wifi_off_rounded,
-                color: accent,
-                size: 36,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                l.discoverUnableToLoad,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: DesignSystem.weightSemibold,
-                  color: scheme.onSurface,
-                  letterSpacing: 0,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: DesignSystem.textBase,
-                  color: scheme.onSurface.withValues(alpha: 0.5),
-                  height: 1.6,
-                ),
-              ),
-              const SizedBox(height: 22),
-              FilledButton(
-                onPressed: onRetry,
-                style: FilledButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      DesignSystem.radiusFull,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.play_circle_fill_rounded,
+                      size: 16,
+                      color: _isCoolingDown
+                          ? scheme.onSurface.withValues(alpha: 0.52)
+                          : accent,
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                        child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    )),
+                    const SizedBox(width: 8),
+                    DiscoverLatencyIndicator(latencyMs: widget.latencyMs),
+                  ],
                 ),
-                child: Text(l.discoverTryAgain),
               ),
-            ],
-          ),
-        ),
+            )),
       ),
     );
   }
-}
-
-/// Shared accent color resolver for discover widgets.
-Color _resolveAccent(BuildContext context) {
-  final mode = context.read<ThemeProvider>().themeMode;
-  if (mode == AppThemeMode.cyberpunk) return AppTheme.cyberNeon;
-  if (mode == AppThemeMode.sweetiePro) return AppTheme.sweetieHotPink;
-  return Theme.of(context).colorScheme.primary;
 }

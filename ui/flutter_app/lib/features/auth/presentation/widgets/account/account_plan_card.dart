@@ -6,7 +6,7 @@ import '../../../domain/entities/user.dart';
 import 'account_theme.dart';
 
 /// Plan card — shows current plan info (free / pro / lifetime).
-/// Lifetime gets a special premium dark card.
+/// Lifetime gets a signature deep obsidian-indigo & gold cinema card.
 class AccountPlanCard extends StatelessWidget {
   final User user;
   const AccountPlanCard({super.key, required this.user});
@@ -22,233 +22,213 @@ class AccountPlanCard extends StatelessWidget {
 
 // ─── Lifetime premium card ───────────────────────────────────────────
 
-class _LifetimePlanCard extends StatelessWidget {
+class _LifetimePlanCard extends StatefulWidget {
   final User user;
   const _LifetimePlanCard({required this.user});
+
+  @override
+  State<_LifetimePlanCard> createState() => _LifetimePlanCardState();
+}
+
+class _LifetimePlanCardState extends State<_LifetimePlanCard> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final c = AccountColors.of(context);
     final l = S.of(context);
+    final duration = DesignSystem.motion(context);
 
-    const shellSurface = Color(0xFFF2F4F7);
-    const shellSurfaceDeep = Color(0xFFE8ECF1);
-    const cardIndigo = Color(0xFF171A4C);
-    const cardIndigoDeep = Color(0xFF0D103A);
-    const cardText = Color(0xFFF3F0E8);
-    const cardMuted = Color(0xFFA3A7C9);
-    const actionSurface = Color(0xFFF2E3BD);
-    const actionText = Color(0xFF5A431C);
+    const cardIndigo = Color(0xFF171A3C);
+    const cardIndigoDeep = Color(0xFF0B0D24);
+    const cardText = Color(0xFFF6F2E9);
+    const cardMuted = Color(0xFFB1B5D4);
+    const goldSurface = Color(0xFFF4E4BD);
+    const goldText = Color(0xFF4D3812);
+    const goldRim = DesignSystem.accent400;
 
-    final eyebrow = l.accountLabelLifetime;
-    final description = l.accountDescLifetime;
+    final shellColors = c.isDark
+        ? [
+            Color.alphaBlend(goldRim.withValues(alpha: 0.06), c.panel),
+            c.panel,
+          ]
+        : [
+            c.panel,
+            Color.alphaBlend(
+              DesignSystem.accent200.withValues(alpha: 0.32),
+              c.panel,
+            ),
+          ];
 
-    // Adapt shell gradient for dark / cyberpunk / sweetie
-    final shellColors = c.isDark || c.isSpecial
-        ? [const Color(0xFF1A1A22), const Color(0xFF14141C)]
-        : [shellSurface, shellSurfaceDeep];
+    final isCompact = MediaQuery.sizeOf(context).width < 1080;
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 332),
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l.accountLabelLifetime,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: DesignSystem.weightSemibold,
+            color: cardMuted,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: DesignSystem.space2),
+        Text(
+          l.accountLifetimeRightsTitle,
+          style: TextStyle(
+            fontFamily: DesignSystem.displayFontFamily,
+            fontSize: isCompact ? 24 : 28,
+            fontWeight: DesignSystem.weightBold,
+            color: cardText,
+            letterSpacing: -0.3,
+            height: 1.12,
+          ),
+        ),
+        const SizedBox(height: DesignSystem.space3),
+        Text(
+          l.accountDescLifetime,
+          style: const TextStyle(
+            fontSize: DesignSystem.textSm,
+            fontWeight: DesignSystem.weightMedium,
+            color: cardMuted,
+            height: 1.5,
+          ),
+        ),
+      ],
+    );
+
+    final privilegePill = Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: DesignSystem.space3,
+        vertical: DesignSystem.space2,
+      ),
+      decoration: BoxDecoration(
+        color: goldSurface,
+        borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.auto_awesome_rounded,
+            size: 15,
+            color: goldText,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            l.accountLifetimeChip,
+            style: const TextStyle(
+              fontSize: DesignSystem.textXs,
+              fontWeight: DesignSystem.weightSemibold,
+              color: goldText,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
       child: AccountSurfacePanel(
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,
-        borderColor: Colors.transparent,
-        boxShadow: [
-          BoxShadow(
-            color: DesignSystem.neutral900.withValues(alpha: 0.04),
-            blurRadius: 26,
-            offset: const Offset(0, 14),
-          ),
-        ],
-        child: Container(
+        borderColor: _hovered
+            ? goldRim.withValues(alpha: c.isDark ? 0.45 : 0.55)
+            : c.panelBorder,
+        boxShadow: c.isDark ? const [] : DesignSystem.shadowMd,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: DesignSystem.easeOutQuart,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
             gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
               colors: shellColors,
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              DesignSystem.space5,
-              DesignSystem.space5,
-              DesignSystem.space5,
-              DesignSystem.space6,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compact = constraints.maxWidth < 470;
-                    final titleBlock = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          eyebrow,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: DesignSystem.weightSemibold,
-                            color: cardMuted,
-                            letterSpacing: 0.45,
-                          ),
-                        ),
-                        const SizedBox(height: DesignSystem.space3),
-                        Text(
-                          l.accountLifetimeRightsTitle,
-                          style: const TextStyle(
-                            fontSize: 29,
-                            fontWeight: DesignSystem.weightBold,
-                            color: cardText,
-                            letterSpacing: 0,
-                            height: 1.05,
-                          ),
-                        ),
-                        const SizedBox(height: DesignSystem.space3),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: compact ? constraints.maxWidth : 320,
-                          ),
-                          child: Text(
-                            description,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: DesignSystem.weightMedium,
-                              color: cardMuted,
-                              height: 1.5,
-                              letterSpacing: 0,
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-
-                    final actionChip = Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: DesignSystem.space4,
-                        vertical: DesignSystem.space3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: actionSurface,
-                        borderRadius: BorderRadius.circular(18),
-                        boxShadow: [
-                          BoxShadow(
-                            color: actionText.withValues(alpha: 0.08),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            l.accountLifetimeChip,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: DesignSystem.weightSemibold,
-                              color: actionText,
-                              letterSpacing: 0.15,
-                            ),
-                          ),
-                          const SizedBox(width: DesignSystem.space2),
-                          const Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 18,
-                            color: actionText,
-                          ),
-                        ],
-                      ),
-                    );
-
-                    return ClipRRect(
-                      borderRadius: BorderRadius.circular(30),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 250),
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [cardIndigo, cardIndigoDeep],
-                          ),
-                        ),
-                        child: Stack(
-                          children: [
-                            const Positioned.fill(
-                              child: CustomPaint(
-                                painter: _PremiumWavePatternPainter(),
-                              ),
-                            ),
-                            Positioned(
-                              left: 26,
-                              top: 18,
-                              child: IgnorePointer(
-                                child: Text(
-                                  l.accountVip,
-                                  style: TextStyle(
-                                    fontSize: 92,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white.withValues(alpha: 0.12),
-                                    letterSpacing: 0,
-                                    height: 1,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned.fill(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Colors.white.withValues(alpha: 0.12),
-                                      Colors.white.withValues(alpha: 0),
-                                      Colors.white.withValues(alpha: 0.02),
-                                    ],
-                                    stops: const [0, 0.42, 1],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(28, 34, 28, 26),
-                              child: compact
-                                  ? Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const SizedBox(height: 54),
-                                        titleBlock,
-                                        const SizedBox(height: DesignSystem.space5),
-                                        actionChip,
-                                      ],
-                                    )
-                                  : Row(
-                                      crossAxisAlignment: CrossAxisAlignment.end,
-                                      children: [
-                                        Expanded(
-                                          child: Padding(
-                                            padding: const EdgeInsets.only(top: 54),
-                                            child: titleBlock,
-                                          ),
-                                        ),
-                                        const SizedBox(width: DesignSystem.space4),
-                                        Padding(
-                                          padding: const EdgeInsets.only(bottom: 8),
-                                          child: actionChip,
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+          padding: const EdgeInsets.all(DesignSystem.space4),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(DesignSystem.radiusXl + 8),
+            child: AnimatedContainer(
+              duration: duration,
+              curve: DesignSystem.easeOutQuart,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [cardIndigo, cardIndigoDeep],
                 ),
-              ],
+                borderRadius: BorderRadius.circular(DesignSystem.radiusXl + 8),
+                border: Border.all(
+                  color: goldRim.withValues(alpha: _hovered ? 0.45 : 0.24),
+                ),
+              ),
+              child: Stack(
+                children: [
+                  const Positioned.fill(
+                    child: CustomPaint(
+                      painter: _PremiumWavePatternPainter(),
+                    ),
+                  ),
+                  Positioned(
+                    right: 18,
+                    top: 12,
+                    child: IgnorePointer(
+                      child: Text(
+                        l.accountVip,
+                        style: TextStyle(
+                          fontFamily: DesignSystem.displayFontFamily,
+                          fontSize: 78,
+                          fontWeight: FontWeight.w800,
+                          color: goldRim.withValues(alpha: 0.1),
+                          letterSpacing: 1,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            goldRim.withValues(alpha: 0.1),
+                            Colors.transparent,
+                            Colors.white.withValues(alpha: 0.03),
+                          ],
+                          stops: const [0, 0.48, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(DesignSystem.space5),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        privilegePill,
+                        const SizedBox(height: DesignSystem.space6),
+                        titleBlock,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -259,15 +239,24 @@ class _LifetimePlanCard extends StatelessWidget {
 
 // ─── Standard plan card (Free / Pro) ─────────────────────────────────
 
-class _StandardPlanCard extends StatelessWidget {
+class _StandardPlanCard extends StatefulWidget {
   final User user;
   const _StandardPlanCard({required this.user});
 
   @override
+  State<_StandardPlanCard> createState() => _StandardPlanCardState();
+}
+
+class _StandardPlanCardState extends State<_StandardPlanCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final user = widget.user;
     final c = AccountColors.of(context);
     final l = S.of(context);
     final palette = AccountPalette.forType(user.accountType, c);
+    final duration = DesignSystem.motion(context);
 
     final title = switch (user.accountType) {
       AccountType.free => l.accountPlanFree,
@@ -310,333 +299,168 @@ class _StandardPlanCard extends StatelessWidget {
     };
 
     final isFree = user.accountType == AccountType.free;
-    final gradientColors = c.isDark || c.isSpecial
-        ? [c.panel, c.panel.withValues(alpha: 0.85)]
-        : switch (user.accountType) {
-            AccountType.free => [const Color(0xFFFFF7FB), const Color(0xFFFFE8F3)],
-            AccountType.pro => [const Color(0xFFFFFCFE), const Color(0xFFFAF4FB)],
-            AccountType.lifetime => [const Color(0xFFFFFEFC), const Color(0xFFF8F2E8)],
-          };
 
-    final borderColor = isFree
-        ? palette.deep.withValues(alpha: 0.18)
-        : palette.base.withValues(alpha: 0.16);
+    final gradientColors = c.isDark
+        ? [
+            c.panel,
+            Color.alphaBlend(
+              palette.surface.withValues(alpha: 0.65),
+              c.panel,
+            ),
+          ]
+        : [
+            c.panel,
+            Color.alphaBlend(
+              palette.surface.withValues(alpha: isFree ? 0.72 : 0.62),
+              c.panel,
+            ),
+          ];
+
+    final borderColor = _hovered
+        ? palette.deep.withValues(alpha: c.isDark ? 0.5 : 0.36)
+        : c.isDark
+            ? palette.deep.withValues(alpha: 0.24)
+            : palette.base.withValues(alpha: 0.75);
+
     final headlineColor = palette.text;
-    final iconTileColor = isFree ? const Color(0xFFFFF1F7) : c.overlayWhiteStrong;
-    final featurePanelColor = isFree ? const Color(0xFFFFF8FB) : c.overlayWhiteMedium;
-    final titleColor = isFree ? const Color(0xFF2B1220) : c.textPrimary;
-    final descriptionColor = isFree ? const Color(0xFF7A6570) : c.textSecondary;
+    final iconTileColor = c.isDark
+        ? palette.surface
+        : Color.alphaBlend(palette.surface.withValues(alpha: 0.9), c.panel);
+    final featurePanelColor = c.isDark
+        ? Colors.white.withValues(alpha: 0.04)
+        : c.overlayWhiteStrong;
+    final featureBorderColor = c.isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : c.panelBorder;
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 332),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
       child: AccountSurfacePanel(
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,
         borderColor: borderColor,
-        boxShadow: [
-          BoxShadow(
-            color: DesignSystem.neutral900.withValues(alpha: 0.045),
-            blurRadius: 18,
-            offset: const Offset(0, 10),
-          ),
-        ],
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
-            gradient: LinearGradient(
-              colors: gradientColors,
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+        boxShadow: c.isDark ? const [] : DesignSystem.shadowSm,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
+          child: AnimatedContainer(
+            duration: duration,
+            curve: DesignSystem.easeOutQuart,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: gradientColors,
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(DesignSystem.space5),
-            child: isFree
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(30),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 250),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFFFFFCFE), Color(0xFFFFE7F2)],
+            child: Stack(
+              children: [
+                if (isFree)
+                  Positioned(
+                    right: 18,
+                    top: 12,
+                    child: IgnorePointer(
+                      child: Text(
+                        'FREE',
+                        style: TextStyle(
+                          fontFamily: DesignSystem.displayFontFamily,
+                          fontSize: 64,
+                          fontWeight: FontWeight.w800,
+                          color: palette.deep.withValues(
+                            alpha: c.isDark ? 0.07 : 0.055,
+                          ),
+                          height: 1,
                         ),
-                        border: Border.all(
-                          color: palette.deep.withValues(alpha: 0.14),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: palette.deep.withValues(alpha: 0.10),
-                            blurRadius: 24,
-                            offset: const Offset(0, 12),
-                          ),
-                        ],
-                      ),
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            right: -28,
-                            top: -18,
-                            child: Container(
-                              width: 164,
-                              height: 164,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: palette.base.withValues(alpha: 0.18),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: -12,
-                            bottom: -42,
-                            child: Container(
-                              width: 130,
-                              height: 130,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: palette.base.withValues(alpha: 0.10),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: 28,
-                            top: 20,
-                            child: IgnorePointer(
-                              child: Text(
-                                'FREE',
-                                style: TextStyle(
-                                  fontSize: 84,
-                                  fontWeight: FontWeight.w800,
-                                  color: palette.deep.withValues(alpha: 0.08),
-                                  letterSpacing: 0,
-                                  height: 1,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Colors.white.withValues(alpha: 0.30),
-                                    Colors.white.withValues(alpha: 0.02),
-                                    palette.base.withValues(alpha: 0.04),
-                                  ],
-                                  stops: const [0, 0.46, 1],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      width: 56,
-                                      height: 56,
-                                      decoration: BoxDecoration(
-                                        color: iconTileColor,
-                                        borderRadius: BorderRadius.circular(18),
-                                        border: Border.all(
-                                          color: palette.deep.withValues(alpha: 0.10),
-                                        ),
-                                      ),
-                                      child: Icon(
-                                        palette.icon,
-                                        color: headlineColor,
-                                        size: 24,
-                                      ),
-                                    ),
-                                    const SizedBox(width: DesignSystem.space3),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            eyebrow,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: DesignSystem.weightSemibold,
-                                              color: c.textTertiary,
-                                              letterSpacing: 0.4,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            title,
-                                            style: TextStyle(
-                                              fontSize: 30,
-                                              fontWeight: DesignSystem.weightBold,
-                                              color: titleColor,
-                                              letterSpacing: 0,
-                                              height: 1.02,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: DesignSystem.space3,
-                                        vertical: DesignSystem.space2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFFF9FC),
-                                        borderRadius: BorderRadius.circular(
-                                          DesignSystem.radiusFull,
-                                        ),
-                                        border: Border.all(color: borderColor),
-                                      ),
-                                      child: Text(
-                                        user.accountType.displayName,
-                                        style: TextStyle(
-                                          fontSize: DesignSystem.textXs,
-                                          fontWeight: DesignSystem.weightSemibold,
-                                          color: headlineColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: DesignSystem.space5),
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 420),
-                                  child: Text(
-                                    description,
-                                    style: TextStyle(
-                                      fontSize: DesignSystem.textSm,
-                                      color: descriptionColor,
-                                      height: 1.6,
-                                      fontWeight: DesignSystem.weightMedium,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: DesignSystem.space5),
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                                  decoration: BoxDecoration(
-                                    color: featurePanelColor,
-                                    borderRadius: BorderRadius.circular(
-                                      DesignSystem.radiusXl,
-                                    ),
-                                    border: Border.all(color: borderColor),
-                                  ),
-                                  child: Wrap(
-                                    spacing: DesignSystem.space4,
-                                    runSpacing: DesignSystem.space3,
-                                    children: features
-                                        .map(
-                                          (feature) => Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Container(
-                                                width: 6,
-                                                height: 6,
-                                                decoration: BoxDecoration(
-                                                  color: headlineColor.withValues(
-                                                    alpha: 0.78,
-                                                  ),
-                                                  shape: BoxShape.circle,
-                                                ),
-                                              ),
-                                              const SizedBox(
-                                                width: DesignSystem.space2,
-                                              ),
-                                              Text(
-                                                feature,
-                                                style: TextStyle(
-                                                  fontSize: DesignSystem.textSm,
-                                                  fontWeight:
-                                                      DesignSystem.weightMedium,
-                                                  color: c.textSecondary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        )
-                                        .toList(),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                       ),
                     ),
-                  )
-                : Column(
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(DesignSystem.space5),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            width: 52,
-                            height: 52,
+                            width: 48,
+                            height: 48,
                             decoration: BoxDecoration(
                               color: iconTileColor,
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius:
+                                  BorderRadius.circular(DesignSystem.radiusLg + 4),
                               border: Border.all(
-                                color: DesignSystem.neutral900.withValues(alpha: 0.05),
+                                color: palette.deep.withValues(
+                                  alpha: c.isDark ? 0.25 : 0.14,
+                                ),
                               ),
                             ),
-                            child: Icon(palette.icon, color: headlineColor, size: 22),
+                            child: Icon(
+                              palette.icon,
+                              color: headlineColor,
+                              size: 22,
+                            ),
                           ),
                           const SizedBox(width: DesignSystem.space3),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  eyebrow,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: DesignSystem.weightSemibold,
-                                    color: c.textTertiary,
-                                    letterSpacing: 0.4,
-                                  ),
+                                Wrap(
+                                  spacing: DesignSystem.space2,
+                                  runSpacing: DesignSystem.space1,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      eyebrow,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: DesignSystem.weightSemibold,
+                                        color: c.textTertiary,
+                                        letterSpacing: 0.4,
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: DesignSystem.space2,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: palette.surface,
+                                        borderRadius: BorderRadius.circular(
+                                          DesignSystem.radiusFull,
+                                        ),
+                                        border: Border.all(
+                                          color: palette.deep.withValues(
+                                            alpha: c.isDark ? 0.3 : 0.22,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        user.accountType.displayName,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight:
+                                              DesignSystem.weightSemibold,
+                                          color: headlineColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
                                   title,
                                   style: TextStyle(
-                                    fontSize: DesignSystem.textXl,
+                                    fontFamily: DesignSystem.displayFontFamily,
+                                    fontSize: DesignSystem.text2xl,
                                     fontWeight: DesignSystem.weightBold,
-                                    color: titleColor,
-                                    letterSpacing: 0,
+                                    color: c.textPrimary,
+                                    letterSpacing: -0.3,
+                                    height: 1.15,
                                   ),
                                 ),
                               ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: DesignSystem.space3,
-                              vertical: DesignSystem.space1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.overlayWhiteStrong,
-                              borderRadius: BorderRadius.circular(
-                                DesignSystem.radiusFull,
-                              ),
-                              border: Border.all(color: borderColor),
-                            ),
-                            child: Text(
-                              user.accountType.displayName,
-                              style: TextStyle(
-                                fontSize: DesignSystem.textXs,
-                                fontWeight: DesignSystem.weightSemibold,
-                                color: headlineColor,
-                              ),
                             ),
                           ),
                         ],
@@ -646,42 +470,47 @@ class _StandardPlanCard extends StatelessWidget {
                         description,
                         style: TextStyle(
                           fontSize: DesignSystem.textSm,
-                          color: descriptionColor,
-                          height: 1.6,
+                          color: c.textSecondary,
+                          height: 1.55,
                         ),
                       ),
                       const SizedBox(height: DesignSystem.space4),
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        padding: const EdgeInsets.all(DesignSystem.space4),
                         decoration: BoxDecoration(
                           color: featurePanelColor,
-                          borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-                          border: Border.all(color: borderColor),
+                          borderRadius:
+                              BorderRadius.circular(DesignSystem.radiusXl),
+                          border: Border.all(color: featureBorderColor),
                         ),
                         child: Wrap(
                           spacing: DesignSystem.space4,
-                          runSpacing: DesignSystem.space3,
+                          runSpacing: DesignSystem.space2,
                           children: features
                               .map(
                                 (feature) => Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Container(
-                                      width: 5,
-                                      height: 5,
+                                      width: 6,
+                                      height: 6,
                                       decoration: BoxDecoration(
-                                        color: headlineColor.withValues(alpha: 0.78),
+                                        color:
+                                            headlineColor.withValues(alpha: 0.85),
                                         shape: BoxShape.circle,
                                       ),
                                     ),
                                     const SizedBox(width: DesignSystem.space2),
-                                    Text(
-                                      feature,
-                                      style: TextStyle(
-                                        fontSize: DesignSystem.textSm,
-                                        fontWeight: DesignSystem.weightMedium,
-                                        color: c.textSecondary,
+                                    Flexible(
+                                      child: Text(
+                                        feature,
+                                        style: TextStyle(
+                                          fontSize: DesignSystem.textSm,
+                                          fontWeight: DesignSystem.weightMedium,
+                                          color: c.textPrimary
+                                              .withValues(alpha: 0.85),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -692,24 +521,44 @@ class _StandardPlanCard extends StatelessWidget {
                       ),
                       if (user.accountType == AccountType.pro &&
                           user.proExpiresAt != null) ...[
-                        const SizedBox(height: DesignSystem.space4),
+                        const SizedBox(height: DesignSystem.space3),
                         Container(
-                          padding: const EdgeInsets.all(DesignSystem.space4),
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: DesignSystem.space3,
+                            vertical: DesignSystem.space3,
+                          ),
                           decoration: BoxDecoration(
-                            color: c.overlayWhiteMedium,
-                            borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-                            border: Border.all(color: borderColor),
+                            color: palette.surface,
+                            borderRadius:
+                                BorderRadius.circular(DesignSystem.radiusLg),
+                            border: Border.all(
+                              color: palette.deep.withValues(
+                                alpha: c.isDark ? 0.3 : 0.2,
+                              ),
+                            ),
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.schedule_outlined, size: 18, color: headlineColor),
+                              Icon(
+                                Icons.schedule_outlined,
+                                size: 17,
+                                color: headlineColor,
+                              ),
                               const SizedBox(width: DesignSystem.space2),
-                              Text(
-                                l.accountExpiresAt(formatAccountDate(user.proExpiresAt!)),
-                                style: TextStyle(
-                                  fontSize: DesignSystem.textSm,
-                                  fontWeight: DesignSystem.weightMedium,
-                                  color: headlineColor,
+                              Expanded(
+                                child: Text(
+                                  l.accountExpiresAt(
+                                    formatAccountDate(user.proExpiresAt!),
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: DesignSystem.textSm,
+                                    fontWeight: DesignSystem.weightMedium,
+                                    color: headlineColor,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -718,6 +567,9 @@ class _StandardPlanCard extends StatelessWidget {
                       ],
                     ],
                   ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -734,18 +586,18 @@ class _PremiumWavePatternPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.35
-      ..color = Colors.white.withValues(alpha: 0.07)
+      ..strokeWidth = 1.25
+      ..color = Colors.white.withValues(alpha: 0.065)
       ..isAntiAlias = true;
 
     for (var index = 0; index < 12; index++) {
       final y = size.height * 0.12 + index * 18;
       final path = Path()
-        ..moveTo(size.width * 0.28, y)
+        ..moveTo(size.width * 0.24, y)
         ..quadraticBezierTo(
           size.width * 0.54,
-          y - 26,
-          size.width * 1.02,
+          y - 24,
+          size.width * 1.04,
           y + 12,
         );
       canvas.drawPath(path, paint);

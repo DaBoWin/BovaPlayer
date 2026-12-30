@@ -88,6 +88,33 @@ class SZh extends S {
   String get playerNoVideoHint => '点击右上角文件夹图标选择视频';
 
   @override
+  String get switchHomeSource => '切换首页数据源';
+
+  @override
+  String get manageHomeSources => '管理与导入内容源…';
+
+  @override
+  String get playerOpenLink => '打开网络链接';
+
+  @override
+  String get playerLinkHint => '输入视频或直播链接';
+
+  @override
+  String get playerRecent => '最近打开';
+
+  @override
+  String get playerOpenHint => '选择本地视频，或打开网络视频和直播链接。';
+
+  @override
+  String get authShowPassword => '显示密码';
+
+  @override
+  String get authHidePassword => '隐藏密码';
+
+  @override
+  String get bookmarkUnsave => '取消收藏';
+
+  @override
   String get playerSelectFile => '选择视频文件';
 
   @override
@@ -150,7 +177,7 @@ class SZh extends S {
   String get actionSearch => '搜索';
 
   @override
-  String get actionBookmarks => '书签';
+  String get actionBookmarks => '收藏';
 
   @override
   String get actionNotifications => '通知';
@@ -227,16 +254,16 @@ class SZh extends S {
 
   @override
   String bookmarkAdded(String title) {
-    return '已加入书签：$title';
+    return '已收藏《$title》';
   }
 
   @override
   String bookmarkRemoved(String title) {
-    return '已移除书签：$title';
+    return '已取消收藏《$title》';
   }
 
   @override
-  String get bookmarkSaveFailed => '书签保存失败，请重试';
+  String get bookmarkSaveFailed => '未能更新收藏，请重试';
 
   @override
   String get quickPlayFailed => '快速播放失败，请重试';
@@ -276,19 +303,28 @@ class SZh extends S {
   String get discoverFeatured => '精选';
 
   @override
-  String get discoverHotWall => '热门墙';
+  String get discoverHotWall => '热门推荐';
 
   @override
-  String get discoverHotWallSubtitle => '从 TMDB 拉取的高热度标题实时网格。';
+  String get discoverHotWallSubtitle => '大家都在看的电影和剧集';
 
   @override
   String discoverTmdbCredentials(String title) {
-    return '$title 需要 TMDB 凭证';
+    return '开启$title推荐';
   }
 
   @override
   String get discoverTmdbCredentialsHint =>
-      '在设置的「TMDB 凭证」中填入你自己的 Read Access Token 或 API Key，即可加载海报、热门推荐和精选背景。';
+      '连接 TMDB，浏览热门影片、搜索电影和剧集。也可以直接播放本地视频或网络链接。';
+
+  @override
+  String get discoverConfigureTmdb => '设置 TMDB';
+
+  @override
+  String get discoverOpenPlayer => '打开播放器';
+
+  @override
+  String get playerInvalidLink => '请输入有效的 HTTP、HTTPS、RTSP 或 RTMP 链接。';
 
   @override
   String discoverSearchResultsFor(String query) {
@@ -311,11 +347,10 @@ class SZh extends S {
   String get discoverSearchGuide => '输入片名即可搜索 TMDB，快速跳转到你的媒体库。';
 
   @override
-  String get discoverTmdbNotConfigured => 'TMDB 未配置';
+  String get discoverTmdbNotConfigured => '开启影片搜索';
 
   @override
-  String get discoverTmdbNotConfiguredHint =>
-      '请在设置的「TMDB 凭证」中添加 Read Access Token 或 API Key 后再搜索。';
+  String get discoverTmdbNotConfiguredHint => '添加 TMDB 读取令牌或 API 密钥，即可搜索电影和剧集。';
 
   @override
   String get discoverStartSearching => '开始搜索';
@@ -330,14 +365,14 @@ class SZh extends S {
   String get discoverNoResultsHint => '换个片名、原名或更短的关键词试试。';
 
   @override
-  String get discoverNoBookmarks => '还没有书签';
+  String get discoverNoBookmarks => '还没有收藏';
 
   @override
-  String get discoverNoBookmarksHint => '从精选推荐或搜索结果中收藏标题，它们会显示在这里。';
+  String get discoverNoBookmarksHint => '轻点海报或搜索结果上的收藏图标，影片就会出现在这里。';
 
   @override
   String discoverBookmarkCount(int count) {
-    return '$count 个收藏标题，可探索或快速播放。';
+    return '已收藏 $count 部影片';
   }
 
   @override
@@ -1347,10 +1382,74 @@ class SZh extends S {
   String get settingsLanguageZh => '简体中文';
 
   @override
+  String get settingsGeneral => '通用设置';
+
+  @override
+  String get settingsTabJson => 'JSON 网页源';
+
+  @override
+  String get settingsTabJs => 'JS 内容源';
+
+  @override
+  String get settingsTabVod => 'VOD 内容源';
+
+  @override
+  String get settingsTabM3u => 'M3U 直播源';
+
+  @override
+  String get settingsTabQuark => '夸克网盘';
+
+  @override
+  String get settingsThemeSubtitle => '浅色、深色与 Pro 主题';
+
+  @override
+  String get settingsLanguageSubtitle => '选择整个应用使用的语言';
+
+  @override
+  String get settingsContentSources => '内容源管理';
+
+  @override
+  String settingsManageSource(String source) {
+    return '管理$source';
+  }
+
+  @override
+  String settingsSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已添加 $count 个',
+      one: '已添加 1 个',
+      zero: '未添加',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsQuarkSignedIn(String account) {
+    return '已登录：$account';
+  }
+
+  @override
+  String get settingsQuarkSignedOut => '未登录（点击登录以播放玩偶4K / 夸克资源）';
+
+  @override
+  String get settingsNextField => '下一项';
+
+  @override
+  String get settingsDoneField => '完成';
+
+  @override
+  String get settingsTmdbShowToken => '显示';
+
+  @override
+  String get settingsTmdbHideToken => '隐藏';
+
+  @override
   String get authLoginTitle => '登录账户';
 
   @override
-  String get authLoginSubtitle => '输入邮箱和密码继续，或直接使用 GitHub 登录。';
+  String get authLoginSubtitle => '使用邮箱和密码登录 BovaPlayer。';
 
   @override
   String get authEmailLabel => '邮箱地址';

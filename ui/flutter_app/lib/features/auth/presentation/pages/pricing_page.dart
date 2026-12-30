@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -20,12 +21,6 @@ import '../../../../features/billing/presentation/providers/billing_provider.dar
 import '../../../../l10n/generated/app_localizations.dart';
 import '../providers/auth_provider.dart';
 
-const Color _pricingAccent = DesignSystem.brandPrimary;
-const Color _pricingAccentSoft = DesignSystem.brandPrimaryLight;
-const Color _pricingCanvas = Color(0xFFF1F3F6);
-const Color _pricingPanel = Colors.white;
-const Color _pricingPanelBorder = Color(0xFFE7EAF0);
-
 class PricingPage extends StatefulWidget {
   const PricingPage({super.key});
 
@@ -34,17 +29,21 @@ class PricingPage extends StatefulWidget {
 }
 
 class _PricingPageState extends State<PricingPage> {
-  final ScrollController _scrollController = ScrollController();
   bool _hasRequestedPricingConfigs = false;
+  String _selectedPlanId = 'pro_monthly';
 
-  List<_PlanSpec> _buildPlans(S l10n, BillingProvider billingProvider) {
+  List<_PlanSpec> _buildPlans(
+    S l10n,
+    BillingProvider billingProvider,
+    _PricingPalette p,
+  ) {
     final pricingByPlanId = <String, PricingConfig>{
       for (final config in billingProvider.pricingConfigs)
         if (config.isActive) config.planId: config,
     };
 
     return [
-      _buildFreePlan(l10n),
+      _buildFreePlan(l10n, p),
       _buildPlanFromConfig(
         l10n,
         pricingByPlanId['pro_monthly'],
@@ -64,9 +63,16 @@ class _PricingPageState extends State<PricingPage> {
           l10n.pricingPlanProFeature6,
         ],
         icon: Icons.workspace_premium_outlined,
-        accent: const Color(0xFFA21CAF),
-        accentSoft: const Color(0xFFFAF5FF),
+        accent: p.roseAccent,
+        accentSoft: p.roseSoft,
+        onAccent: p.onRoseAccent,
         isFeatured: true,
+        fallbackMaxServers: -1,
+        fallbackMaxDevices: 5,
+        fallbackStorageQuotaMb: 1024,
+        fallbackSupportsGithubSync: true,
+        fallbackSupportsPrioritySupport: true,
+        fallbackSupportsLifetimeUpdates: false,
       ),
       _buildPlanFromConfig(
         l10n,
@@ -88,13 +94,21 @@ class _PricingPageState extends State<PricingPage> {
           l10n.pricingPlanLifetimeFeature7,
         ],
         icon: Icons.auto_awesome_outlined,
-        accent: DesignSystem.accent700,
-        accentSoft: const Color(0xFFFFFBEB),
+        accent: p.goldAccent,
+        accentSoft: p.goldSoft,
+        onAccent: p.onGoldAccent,
+        isGold: true,
+        fallbackMaxServers: -1,
+        fallbackMaxDevices: -1,
+        fallbackStorageQuotaMb: 5120,
+        fallbackSupportsGithubSync: true,
+        fallbackSupportsPrioritySupport: true,
+        fallbackSupportsLifetimeUpdates: true,
       ),
     ];
   }
 
-  _PlanSpec _buildFreePlan(S l10n) {
+  _PlanSpec _buildFreePlan(S l10n, _PricingPalette p) {
     return _PlanSpec(
       id: 'free',
       title: l10n.pricingPlanFree,
@@ -102,8 +116,9 @@ class _PricingPageState extends State<PricingPage> {
       period: l10n.pricingPlanFreePeriod,
       badge: l10n.pricingStarter,
       icon: Icons.person_outline,
-      accent: DesignSystem.neutral700,
-      accentSoft: DesignSystem.neutral100,
+      accent: p.textSecondary,
+      accentSoft: p.neutralSoft,
+      onAccent: p.textPrimary,
       description: l10n.pricingPlanFreeDesc,
       cta: l10n.pricingPlanFreeCta,
       features: [
@@ -137,7 +152,15 @@ class _PricingPageState extends State<PricingPage> {
     required IconData icon,
     required Color accent,
     required Color accentSoft,
+    required Color onAccent,
     bool isFeatured = false,
+    bool isGold = false,
+    int? fallbackMaxServers,
+    int? fallbackMaxDevices,
+    int? fallbackStorageQuotaMb,
+    bool fallbackSupportsGithubSync = false,
+    bool fallbackSupportsPrioritySupport = false,
+    bool fallbackSupportsLifetimeUpdates = false,
   }) {
     final effectiveConfig = config;
     return _PlanSpec(
@@ -155,19 +178,24 @@ class _PricingPageState extends State<PricingPage> {
       icon: icon,
       accent: accent,
       accentSoft: accentSoft,
+      onAccent: onAccent,
       description: effectiveConfig?.description.trim().isNotEmpty == true
           ? effectiveConfig!.description
           : fallbackDescription,
       cta: fallbackCta,
       features: fallbackFeatures,
       isFeatured: isFeatured,
+      isGold: isGold,
       priceValue: effectiveConfig?.priceCny,
-      maxServers: effectiveConfig?.maxServers,
-      maxDevices: effectiveConfig?.maxDevices,
-      storageQuotaMb: effectiveConfig?.storageQuotaMb,
-      supportsGithubSync: effectiveConfig != null,
-      supportsPrioritySupport: effectiveConfig != null,
-      supportsLifetimeUpdates: effectiveConfig?.isLifetime ?? false,
+      maxServers: effectiveConfig?.maxServers ?? fallbackMaxServers,
+      maxDevices: effectiveConfig?.maxDevices ?? fallbackMaxDevices,
+      storageQuotaMb: effectiveConfig?.storageQuotaMb ?? fallbackStorageQuotaMb,
+      supportsGithubSync:
+          effectiveConfig != null ? true : fallbackSupportsGithubSync,
+      supportsPrioritySupport:
+          effectiveConfig != null ? true : fallbackSupportsPrioritySupport,
+      supportsLifetimeUpdates:
+          effectiveConfig?.isLifetime ?? fallbackSupportsLifetimeUpdates,
     );
   }
 
@@ -175,6 +203,7 @@ class _PricingPageState extends State<PricingPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final l10n = S.of(context);
       final billingProvider = context.read<BillingProvider>();
       if (!_hasRequestedPricingConfigs &&
@@ -186,99 +215,106 @@ class _PricingPageState extends State<PricingPage> {
           if (!mounted) {
             return <PricingConfig>[];
           }
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(l10n.pricingLoadConfigsFailed(error.toString())),
-              backgroundColor: DesignSystem.error,
-            ),
-          );
+          _showErrorSnackBar(l10n.pricingLoadConfigsFailed(error.toString()));
           return <PricingConfig>[];
         });
       }
-
-      if (!_isMobile(context)) return;
-      Future.delayed(const Duration(milliseconds: 280), () {
-        if (!mounted || !_scrollController.hasClients) return;
-        _scrollController.animateTo(
-          MediaQuery.of(context).size.width * 0.82,
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeOutCubic,
-        );
-      });
     });
   }
 
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  bool _isMobile(BuildContext context) {
-    return MediaQuery.of(context).size.width < 768;
+  void _showErrorSnackBar(String message) {
+    final scheme = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: TextStyle(color: scheme.onError)),
+        backgroundColor: scheme.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = S.of(context);
-    final isMobile = _isMobile(context);
+    final p = _PricingPalette.of(context);
     final user = context.watch<AuthProvider>().user;
     final currentPlanId = _currentPlanId(user);
     final billingProvider = context.watch<BillingProvider>();
-    final plans = _buildPlans(l10n, billingProvider);
+    final plans = _buildPlans(l10n, billingProvider, p);
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontalPadding = width < DesignSystem.breakpointMobile
+        ? DesignSystem.space4
+        : DesignSystem.space6;
 
     return Scaffold(
-      backgroundColor: _pricingCanvas,
+      backgroundColor: p.canvas,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color: DesignSystem.neutral900,
-            size: 20,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          icon: Icon(
+            CupertinoIcons.chevron_back,
+            color: p.textPrimary,
+            size: 22,
           ),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: Text(
           l10n.pricingTitle,
-          style: const TextStyle(
-            fontSize: DesignSystem.textLg,
-            fontWeight: DesignSystem.weightSemibold,
-            color: DesignSystem.neutral900,
-            letterSpacing: 0,
-          ),
+          style: Theme.of(context)
+                  .textTheme
+                  .titleLarge
+                  ?.copyWith(color: p.textPrimary) ??
+              TextStyle(
+                fontSize: DesignSystem.textLg,
+                fontWeight: DesignSystem.weightSemibold,
+                color: p.textPrimary,
+              ),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          DesignSystem.space2,
+          horizontalPadding,
+          DesignSystem.space10,
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1160),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildHero(l10n, plans),
+                _buildHero(l10n, plans, p),
                 const SizedBox(height: DesignSystem.space5),
                 if (billingProvider.isLoadingPricingConfigs &&
                     billingProvider.pricingConfigs.isEmpty)
-                  const Padding(
-                    padding:
-                        EdgeInsets.symmetric(vertical: DesignSystem.space6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: DesignSystem.space8,
+                    ),
                     child: Center(
-                      child: CircularProgressIndicator(color: _pricingAccent),
+                      child: CircularProgressIndicator(color: p.roseAccent),
                     ),
                   )
                 else ...[
-                  isMobile
-                      ? _buildMobileLayout(plans, currentPlanId, l10n)
-                      : _buildDesktopLayout(plans, currentPlanId, l10n),
+                  _buildPlanSelectorStrip(plans, p),
+                  const SizedBox(height: DesignSystem.space4),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth >= 900) {
+                        return _buildDesktopPlans(plans, currentPlanId, l10n, p);
+                      }
+                      return _buildStackedPlans(plans, currentPlanId, l10n, p);
+                    },
+                  ),
                   const SizedBox(height: DesignSystem.space5),
-                  _buildFeatureComparison(plans, currentPlanId, l10n),
+                  _buildFeatureComparison(plans, currentPlanId, l10n, p),
                 ],
                 const SizedBox(height: DesignSystem.space5),
-                _buildFAQ(l10n),
+                _buildFAQ(l10n, p),
               ],
             ),
           ),
@@ -287,35 +323,61 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-  Widget _buildHero(S l10n, List<_PlanSpec> plans) {
+  Widget _buildHero(S l10n, List<_PlanSpec> plans, _PricingPalette p) {
     final paidPlans =
         plans.where((plan) => plan.id != 'free').toList(growable: false);
+    final hasUnlimitedDevices =
+        paidPlans.any((plan) => (plan.maxDevices ?? 0) < 0);
     final maxDevices = paidPlans
         .map((plan) => plan.maxDevices)
         .whereType<int>()
+        .where((v) => v > 0)
         .fold<int>(0, (previous, value) => value > previous ? value : previous);
     final maxStorageMb = paidPlans
         .map((plan) => plan.storageQuotaMb)
         .whereType<int>()
         .fold<int>(0, (previous, value) => value > previous ? value : previous);
 
+    final isCompact = MediaQuery.sizeOf(context).width < 520;
+
     return _buildPanel(
+      p: p,
       padding: EdgeInsets.zero,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
           gradient: LinearGradient(
-            colors: [
-              Colors.white,
-              _pricingAccentSoft.withValues(alpha: 0.55),
-              const Color(0xFFFFFBEB),
-            ],
+            colors: p.isDark
+                ? [
+                    p.panel,
+                    Color.alphaBlend(
+                      p.roseAccent.withValues(alpha: 0.08),
+                      p.panel,
+                    ),
+                    Color.alphaBlend(
+                      p.goldAccent.withValues(alpha: 0.06),
+                      p.panel,
+                    ),
+                  ]
+                : [
+                    p.panel,
+                    Color.alphaBlend(
+                      p.roseSoft.withValues(alpha: 0.55),
+                      p.panel,
+                    ),
+                    Color.alphaBlend(
+                      p.goldSoft.withValues(alpha: 0.45),
+                      p.panel,
+                    ),
+                  ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(DesignSystem.space6),
+          padding: EdgeInsets.all(
+            isCompact ? DesignSystem.space5 : DesignSystem.space6,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -325,55 +387,69 @@ class _PricingPageState extends State<PricingPage> {
                   vertical: DesignSystem.space1,
                 ),
                 decoration: BoxDecoration(
-                  color: _pricingAccentSoft,
+                  color: p.roseSoft,
                   borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+                  border: Border.all(
+                    color: p.roseAccent.withValues(alpha: p.isDark ? 0.3 : 0.2),
+                  ),
                 ),
                 child: Text(
                   l10n.pricingWorkspace,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: DesignSystem.textXs,
                     fontWeight: DesignSystem.weightSemibold,
-                    color: _pricingAccent,
+                    color: p.roseAccent,
                   ),
                 ),
               ),
               const SizedBox(height: DesignSystem.space4),
               Text(
                 l10n.pricingChoosePlan,
-                style: const TextStyle(
-                  fontSize: 32,
+                style: TextStyle(
+                  fontFamily: DesignSystem.displayFontFamily,
+                  fontSize: isCompact ? 26 : 32,
                   fontWeight: DesignSystem.weightBold,
-                  color: DesignSystem.neutral900,
-                  letterSpacing: 0,
-                  height: 1.0,
+                  color: p.textPrimary,
+                  letterSpacing: -0.4,
+                  height: 1.15,
                 ),
               ),
-              const SizedBox(height: DesignSystem.space3),
-              Text(
-                l10n.pricingHeroDesc,
-                style: const TextStyle(
-                  fontSize: DesignSystem.textSm,
-                  color: DesignSystem.neutral600,
-                  height: 1.6,
+              const SizedBox(height: DesignSystem.space2),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Text(
+                  l10n.pricingHeroDesc,
+                  style: TextStyle(
+                    fontSize: DesignSystem.textSm,
+                    color: p.textSecondary,
+                    height: 1.6,
+                  ),
                 ),
               ),
-              const SizedBox(height: DesignSystem.space4),
+              const SizedBox(height: DesignSystem.space5),
               Wrap(
                 spacing: DesignSystem.space3,
                 runSpacing: DesignSystem.space3,
                 children: [
                   _HeroStat(
-                      label: l10n.pricingCrossDeviceSync,
-                      value: l10n.pricingIncluded),
+                    label: l10n.pricingCrossDeviceSync,
+                    value: l10n.pricingIncluded,
+                    palette: p,
+                  ),
                   _HeroStat(
                     label: l10n.pricingDeviceQuota,
-                    value:
-                        maxDevices > 0 ? _formatLimit(maxDevices, l10n) : '—',
+                    value: hasUnlimitedDevices
+                        ? l10n.pricingUnlimited
+                        : (maxDevices > 0
+                            ? _formatLimit(maxDevices, l10n)
+                            : '—'),
+                    palette: p,
                   ),
                   _HeroStat(
                     label: l10n.pricingCloudStorage,
                     value:
                         maxStorageMb > 0 ? _formatStorage(maxStorageMb) : '—',
+                    palette: p,
                   ),
                 ],
               ),
@@ -384,219 +460,105 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-  Widget _buildMobileLayout(
-      List<_PlanSpec> plans, String currentPlanId, S l10n) {
-    final cardWidth = MediaQuery.of(context).size.width - 40;
-    return SizedBox(
-      height: 560,
-      child: ListView.separated(
-        controller: _scrollController,
-        scrollDirection: Axis.horizontal,
-        itemCount: plans.length,
-        separatorBuilder: (_, __) => const SizedBox(width: DesignSystem.space4),
-        itemBuilder: (context, index) => SizedBox(
-          width: cardWidth,
-          child: _buildPricingCard(plans[index], currentPlanId, l10n),
+  Widget _buildPlanSelectorStrip(List<_PlanSpec> plans, _PricingPalette p) {
+    final duration = DesignSystem.motion(context);
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: p.panel,
+          borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+          border: Border.all(color: p.panelBorder),
         ),
-      ),
-    );
-  }
-
-  Widget _buildDesktopLayout(
-      List<_PlanSpec> plans, String currentPlanId, S l10n) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (int index = 0; index < plans.length; index++) ...[
-          Expanded(child: _buildPricingCard(plans[index], currentPlanId, l10n)),
-          if (index != plans.length - 1)
-            const SizedBox(width: DesignSystem.space4),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildPricingCard(_PlanSpec plan, String currentPlanId, S l10n) {
-    final isCurrentPlan = plan.id == currentPlanId;
-    final buttonEnabled = !isCurrentPlan && plan.id != 'free';
-
-    return _buildPanel(
-      padding: EdgeInsets.zero,
-      backgroundColor:
-          plan.isFeatured ? const Color(0xFFFFFCFE) : _pricingPanel,
-      borderColor: plan.isFeatured
-          ? _pricingAccent.withValues(alpha: 0.28)
-          : _pricingPanelBorder,
-      child: Padding(
-        padding: const EdgeInsets.all(DesignSystem.space5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Wrap(
+          spacing: 4,
+          runSpacing: 4,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: plan.accentSoft,
-                    borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-                  ),
-                  child: Icon(plan.icon, size: 22, color: plan.accent),
-                ),
-                const SizedBox(width: DesignSystem.space3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        plan.title,
-                        style: const TextStyle(
-                          fontSize: DesignSystem.textLg,
-                          fontWeight: DesignSystem.weightSemibold,
-                          color: DesignSystem.neutral900,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: DesignSystem.space2,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: plan.accentSoft,
-                          borderRadius: BorderRadius.circular(
-                            DesignSystem.radiusFull,
-                          ),
-                        ),
-                        child: Text(
-                          plan.badge,
-                          style: TextStyle(
-                            fontSize: DesignSystem.textXs,
-                            fontWeight: DesignSystem.weightSemibold,
-                            color: plan.accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (plan.isFeatured)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: DesignSystem.space2,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _pricingAccent,
-                      borderRadius: BorderRadius.circular(
-                        DesignSystem.radiusFull,
-                      ),
-                    ),
-                    child: Text(
-                      l10n.pricingRecommended,
-                      style: const TextStyle(
-                        fontSize: DesignSystem.textXs,
-                        fontWeight: DesignSystem.weightSemibold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: DesignSystem.space4),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  plan.price,
-                  style: TextStyle(
-                    fontSize: 40,
-                    fontWeight: DesignSystem.weightBold,
-                    color: plan.accent,
-                    letterSpacing: 0,
-                    height: 1.0,
-                  ),
-                ),
-                const SizedBox(width: DesignSystem.space2),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    plan.period,
-                    style: const TextStyle(
-                      fontSize: DesignSystem.textSm,
-                      color: DesignSystem.neutral500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: DesignSystem.space3),
-            Text(
-              plan.description,
-              style: const TextStyle(
-                fontSize: DesignSystem.textSm,
-                color: DesignSystem.neutral600,
-                height: 1.6,
+            for (final plan in plans)
+              _PlanSelectorPill(
+                label: plan.title,
+                price: plan.price,
+                isSelected: _selectedPlanId == plan.id,
+                accent: plan.id == 'free' ? p.roseAccent : plan.accent,
+                onAccent: plan.id == 'free' ? p.onRoseAccent : plan.onAccent,
+                palette: p,
+                duration: duration,
+                onTap: () => setState(() => _selectedPlanId = plan.id),
               ),
-            ),
-            const SizedBox(height: DesignSystem.space4),
-            ...plan.features.map(
-              (feature) => Padding(
-                padding: const EdgeInsets.only(bottom: DesignSystem.space3),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      margin: const EdgeInsets.only(top: 1),
-                      decoration: BoxDecoration(
-                        color: plan.accentSoft,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 14,
-                        color: plan.accent,
-                      ),
-                    ),
-                    const SizedBox(width: DesignSystem.space3),
-                    Expanded(
-                      child: Text(
-                        feature,
-                        style: const TextStyle(
-                          fontSize: DesignSystem.textSm,
-                          color: DesignSystem.neutral800,
-                          height: 1.45,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: DesignSystem.space5),
-            BovaButton(
-              text: isCurrentPlan ? l10n.pricingCurrentPlan : plan.cta,
-              icon: isCurrentPlan ? Icons.check_rounded : plan.icon,
-              onPressed: buttonEnabled
-                  ? () => _handlePurchase(context, plan.id)
-                  : null,
-              style: plan.isFeatured
-                  ? BovaButtonStyle.primary
-                  : BovaButtonStyle.secondary,
-              isFullWidth: true,
-            ),
           ],
         ),
       ),
     );
   }
 
+  Widget _buildStackedPlans(
+    List<_PlanSpec> plans,
+    String currentPlanId,
+    S l10n,
+    _PricingPalette p,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < plans.length; i++) ...[
+          _PricingTierCard(
+            plan: plans[i],
+            isCurrentPlan: plans[i].id == currentPlanId,
+            isSelected: _selectedPlanId == plans[i].id,
+            l10n: l10n,
+            palette: p,
+            stretchHeight: false,
+            onSelect: () => setState(() => _selectedPlanId = plans[i].id),
+            onPurchase: () => _handlePurchase(context, plans[i].id),
+          ),
+          if (i != plans.length - 1) const SizedBox(height: DesignSystem.space4),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDesktopPlans(
+    List<_PlanSpec> plans,
+    String currentPlanId,
+    S l10n,
+    _PricingPalette p,
+  ) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (int index = 0; index < plans.length; index++) ...[
+            Expanded(
+              child: _PricingTierCard(
+                plan: plans[index],
+                isCurrentPlan: plans[index].id == currentPlanId,
+                isSelected: _selectedPlanId == plans[index].id,
+                l10n: l10n,
+                palette: p,
+                stretchHeight: true,
+                onSelect: () =>
+                    setState(() => _selectedPlanId = plans[index].id),
+                onPurchase: () => _handlePurchase(context, plans[index].id),
+              ),
+            ),
+            if (index != plans.length - 1)
+              const SizedBox(width: DesignSystem.space4),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildFeatureComparison(
-      List<_PlanSpec> plans, String currentPlanId, S l10n) {
+    List<_PlanSpec> plans,
+    String currentPlanId,
+    S l10n,
+    _PricingPalette p,
+  ) {
     return _buildPanel(
+      p: p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -604,94 +566,147 @@ class _PricingPageState extends State<PricingPage> {
             icon: Icons.table_chart_outlined,
             title: l10n.pricingFeatureComparison,
             subtitle: l10n.pricingFeatureComparisonDesc,
+            p: p,
           ),
           const SizedBox(height: DesignSystem.space5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-            child: Column(
-              children: [
-                _buildComparisonHeader(plans, currentPlanId),
-                _buildComparisonRow(
-                  l10n.pricingServerCount,
-                  plans
-                      .map((plan) => _formatLimit(plan.maxServers, l10n))
-                      .toList(growable: false),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const minTableWidth = 540.0;
+              final needsScroll = constraints.maxWidth < minTableWidth;
+              final tableContent = Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+                  border: Border.all(color: p.panelBorder),
                 ),
-                _buildComparisonRow(
-                  l10n.pricingDeviceCount,
-                  plans
-                      .map((plan) => _formatLimit(plan.maxDevices, l10n))
-                      .toList(growable: false),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    _buildComparisonHeader(plans, currentPlanId, p),
+                    _buildComparisonRow(
+                      l10n.pricingServerCount,
+                      plans
+                          .map((plan) => _ComparisonValue.text(
+                                _formatLimit(plan.maxServers, l10n),
+                                highlight: plan.id == _selectedPlanId,
+                                accent: plan.accent,
+                              ))
+                          .toList(growable: false),
+                      p: p,
+                    ),
+                    _buildComparisonRow(
+                      l10n.pricingDeviceCount,
+                      plans
+                          .map((plan) => _ComparisonValue.text(
+                                _formatLimit(plan.maxDevices, l10n),
+                                highlight: plan.id == _selectedPlanId,
+                                accent: plan.accent,
+                              ))
+                          .toList(growable: false),
+                      p: p,
+                    ),
+                    _buildComparisonRow(
+                      l10n.pricingCloudStorage,
+                      plans
+                          .map((plan) => _ComparisonValue.text(
+                                _formatStorage(plan.storageQuotaMb),
+                                highlight: plan.id == _selectedPlanId,
+                                accent: plan.accent,
+                              ))
+                          .toList(growable: false),
+                      p: p,
+                    ),
+                    _buildComparisonRow(
+                      l10n.pricingGitHubSync,
+                      plans
+                          .map((plan) => _ComparisonValue.support(
+                                plan.supportsGithubSync,
+                                _formatSupport(plan.supportsGithubSync, l10n),
+                                accent: plan.accent,
+                              ))
+                          .toList(growable: false),
+                      p: p,
+                    ),
+                    _buildComparisonRow(
+                      l10n.pricingPrioritySupport,
+                      plans
+                          .map((plan) => _ComparisonValue.support(
+                                plan.supportsPrioritySupport,
+                                _formatSupport(
+                                  plan.supportsPrioritySupport,
+                                  l10n,
+                                ),
+                                accent: plan.accent,
+                              ))
+                          .toList(growable: false),
+                      p: p,
+                    ),
+                    _buildComparisonRow(
+                      l10n.pricingLifetimeUpdates,
+                      plans
+                          .map((plan) => _ComparisonValue.support(
+                                plan.supportsLifetimeUpdates,
+                                _formatSupport(
+                                  plan.supportsLifetimeUpdates,
+                                  l10n,
+                                ),
+                                accent: plan.accent,
+                              ))
+                          .toList(growable: false),
+                      p: p,
+                      isLast: true,
+                    ),
+                  ],
                 ),
-                _buildComparisonRow(
-                  l10n.pricingCloudStorage,
-                  plans
-                      .map((plan) => _formatStorage(plan.storageQuotaMb))
-                      .toList(growable: false),
-                ),
-                _buildComparisonRow(
-                  l10n.pricingGitHubSync,
-                  plans
-                      .map((plan) =>
-                          _formatSupport(plan.supportsGithubSync, l10n))
-                      .toList(growable: false),
-                ),
-                _buildComparisonRow(
-                  l10n.pricingPrioritySupport,
-                  plans
-                      .map(
-                        (plan) =>
-                            _formatSupport(plan.supportsPrioritySupport, l10n),
-                      )
-                      .toList(growable: false),
-                ),
-                _buildComparisonRow(
-                  l10n.pricingLifetimeUpdates,
-                  plans
-                      .map(
-                        (plan) =>
-                            _formatSupport(plan.supportsLifetimeUpdates, l10n),
-                      )
-                      .toList(growable: false),
-                  isLast: true,
-                ),
-              ],
-            ),
+              );
+
+              if (!needsScroll) return tableContent;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(width: minTableWidth, child: tableContent),
+              );
+            },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildComparisonHeader(List<_PlanSpec> plans, String currentPlanId) {
-    final headers = [
-      const SizedBox(),
-      for (final plan in plans)
-        _ComparisonCell(
-          text: plan.title,
-          emphasized: plan.id == currentPlanId || plan.isFeatured,
-        ),
-    ];
-
+  Widget _buildComparisonHeader(
+    List<_PlanSpec> plans,
+    String currentPlanId,
+    _PricingPalette p,
+  ) {
     return Container(
-      color: const Color(0xFFF8FAFC),
+      color: p.insetSurface,
       padding: const EdgeInsets.symmetric(vertical: DesignSystem.space3),
-      child: Row(children: headers),
+      child: Row(
+        children: [
+          const Expanded(flex: 2, child: SizedBox()),
+          for (final plan in plans)
+            _ComparisonCell(
+              text: plan.title,
+              emphasized: plan.id == currentPlanId ||
+                  plan.id == _selectedPlanId ||
+                  plan.isFeatured,
+              accent: plan.id == _selectedPlanId ? plan.accent : null,
+              palette: p,
+            ),
+        ],
+      ),
     );
   }
 
   Widget _buildComparisonRow(
     String label,
-    List<String> values, {
+    List<_ComparisonValue> values, {
+    required _PricingPalette p,
     bool isLast = false,
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.panel,
         border: Border(
-          bottom: BorderSide(
-            color: isLast ? Colors.transparent : _pricingPanelBorder,
-          ),
+          top: BorderSide(color: p.panelBorder.withValues(alpha: 0.7)),
         ),
       ),
       padding: const EdgeInsets.symmetric(vertical: DesignSystem.space3),
@@ -704,10 +719,10 @@ class _PricingPageState extends State<PricingPage> {
                   const EdgeInsets.symmetric(horizontal: DesignSystem.space4),
               child: Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: DesignSystem.textSm,
                   fontWeight: DesignSystem.weightMedium,
-                  color: DesignSystem.neutral800,
+                  color: p.textPrimary,
                 ),
               ),
             ),
@@ -717,14 +732,53 @@ class _PricingPageState extends State<PricingPage> {
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: DesignSystem.space2),
-                child: Text(
-                  value,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: DesignSystem.textSm,
-                    color: DesignSystem.neutral600,
-                  ),
-                ),
+                child: value.isBoolean
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            value.supported
+                                ? Icons.check_circle_rounded
+                                : Icons.remove_rounded,
+                            size: 16,
+                            color: value.supported
+                                ? (value.accent ?? p.success)
+                                : p.textTertiary,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              value.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: DesignSystem.textXs,
+                                fontWeight: value.supported
+                                    ? DesignSystem.weightMedium
+                                    : DesignSystem.weightRegular,
+                                color: value.supported
+                                    ? p.textPrimary
+                                    : p.textTertiary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        value.label,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: DesignSystem.textSm,
+                          fontWeight: value.highlight
+                              ? DesignSystem.weightSemibold
+                              : DesignSystem.weightMedium,
+                          color: value.highlight
+                              ? (value.accent ?? p.textPrimary)
+                              : p.textSecondary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
               ),
             ),
         ],
@@ -732,36 +786,55 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-  Widget _buildFAQ(S l10n) {
+  Widget _buildFAQ(S l10n, _PricingPalette p) {
     return _buildPanel(
+      p: p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _FaqHeader(l10n: l10n),
+          _buildSectionHeader(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: l10n.pricingFaq,
+            subtitle: l10n.pricingFaqDesc,
+            p: p,
+          ),
           const SizedBox(height: DesignSystem.space5),
-          _FaqItem(question: l10n.pricingFaqQ1, answer: l10n.pricingFaqA1),
+          _FaqItem(
+            question: l10n.pricingFaqQ1,
+            answer: l10n.pricingFaqA1,
+            palette: p,
+          ),
           const SizedBox(height: DesignSystem.space3),
-          _FaqItem(question: l10n.pricingFaqQ2, answer: l10n.pricingFaqA2),
+          _FaqItem(
+            question: l10n.pricingFaqQ2,
+            answer: l10n.pricingFaqA2,
+            palette: p,
+          ),
           const SizedBox(height: DesignSystem.space3),
-          _FaqItem(question: l10n.pricingFaqQ3, answer: l10n.pricingFaqA3),
+          _FaqItem(
+            question: l10n.pricingFaqQ3,
+            answer: l10n.pricingFaqA3,
+            palette: p,
+          ),
         ],
       ),
     );
   }
 
   Widget _buildPanel({
+    required _PricingPalette p,
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.all(DesignSystem.space5),
-    Color backgroundColor = _pricingPanel,
-    Color borderColor = _pricingPanelBorder,
+    Color? backgroundColor,
+    Color? borderColor,
   }) {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: backgroundColor ?? p.panel,
         borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
-        border: Border.all(color: borderColor),
-        boxShadow: DesignSystem.shadowSm,
+        border: Border.all(color: borderColor ?? p.panelBorder),
+        boxShadow: p.isDark ? null : DesignSystem.shadowSm,
       ),
       child: child,
     );
@@ -771,19 +844,21 @@ class _PricingPageState extends State<PricingPage> {
     required IconData icon,
     required String title,
     required String subtitle,
+    required _PricingPalette p,
   }) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 42,
-          height: 42,
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
-            color: _pricingAccentSoft,
+            color: p.roseSoft,
             borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
           ),
-          child: const Icon(
-            Icons.auto_awesome_outlined,
-            color: _pricingAccent,
+          child: Icon(
+            icon,
+            color: p.roseAccent,
             size: 20,
           ),
         ),
@@ -794,18 +869,18 @@ class _PricingPageState extends State<PricingPage> {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: DesignSystem.textBase,
                   fontWeight: DesignSystem.weightSemibold,
-                  color: DesignSystem.neutral900,
+                  color: p.textPrimary,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: DesignSystem.textSm,
-                  color: DesignSystem.neutral600,
+                  color: p.textSecondary,
                   height: 1.5,
                 ),
               ),
@@ -818,128 +893,144 @@ class _PricingPageState extends State<PricingPage> {
 
   Future<void> _handlePurchase(BuildContext context, String plan) async {
     final l10n = S.of(context);
+    final p = _PricingPalette.of(context);
     final billingProvider =
         Provider.of<BillingProvider>(context, listen: false);
-    final planSpec = _buildPlans(l10n, billingProvider).firstWhere(
+    final planSpec = _buildPlans(l10n, billingProvider, p).firstWhere(
       (item) => item.id == plan,
-      orElse: () => _buildFreePlan(l10n),
+      orElse: () => _buildFreePlan(l10n, p),
     );
     debugPrint('[BillingUI] _handlePurchase start: plan=$plan');
     final codeController = TextEditingController();
 
     final result = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-        contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        title: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: _pricingAccentSoft,
-                borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-              ),
-              child: const Icon(
-                Icons.shopping_bag_outlined,
-                color: _pricingAccent,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: DesignSystem.space3),
-            Expanded(
-              child: Text(
-                l10n.pricingConfirmPurchase,
-                style: const TextStyle(
-                  color: DesignSystem.neutral900,
-                  fontWeight: DesignSystem.weightSemibold,
-                  fontSize: DesignSystem.textLg,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (dialogContext) {
+        final dp = _PricingPalette.of(dialogContext);
+        return AlertDialog(
+          backgroundColor: dp.panel,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+            side: BorderSide(color: dp.panelBorder),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+          contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          title: Row(
             children: [
-              Text(
-                '${planSpec.title} · ${planSpec.price}${planSpec.period}',
-                style: const TextStyle(
-                  fontSize: DesignSystem.textSm,
-                  color: DesignSystem.neutral600,
-                  height: 1.5,
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: planSpec.accentSoft,
+                  borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+                ),
+                child: Icon(
+                  Icons.shopping_bag_outlined,
+                  color: planSpec.accent,
+                  size: 20,
                 ),
               ),
-              const SizedBox(height: DesignSystem.space4),
-              Container(
-                padding: const EdgeInsets.all(DesignSystem.space4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-                  border: Border.all(color: _pricingPanelBorder),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.pricingHaveRedemptionCode,
-                      style: const TextStyle(
-                        fontSize: DesignSystem.textSm,
-                        fontWeight: DesignSystem.weightSemibold,
-                        color: DesignSystem.neutral900,
-                      ),
-                    ),
-                    const SizedBox(height: DesignSystem.space2),
-                    BovaTextField(
-                      controller: codeController,
-                      label: l10n.pricingRedemptionCode,
-                      hint: 'BOVA-XXXX-XXXX-XXXX',
-                      prefixIcon: Icons.confirmation_number_outlined,
-                    ),
-                  ],
+              const SizedBox(width: DesignSystem.space3),
+              Expanded(
+                child: Text(
+                  l10n.pricingConfirmPurchase,
+                  style: TextStyle(
+                    color: dp.textPrimary,
+                    fontWeight: DesignSystem.weightSemibold,
+                    fontSize: DesignSystem.textLg,
+                  ),
                 ),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, null),
-            child: Text(
-              l10n.cancel,
-              style: const TextStyle(color: DesignSystem.neutral600),
-            ),
-          ),
-          FilledButton(
-            onPressed: () {
-              final code = codeController.text.trim();
-              Navigator.pop(
-                  dialogContext, code.isNotEmpty ? 'redeem:$code' : 'pay');
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: _pricingAccent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(DesignSystem.radiusMd),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${planSpec.title} · ${planSpec.price}${planSpec.period}',
+                    style: TextStyle(
+                      fontSize: DesignSystem.textSm,
+                      fontWeight: DesignSystem.weightMedium,
+                      color: dp.textSecondary,
+                      height: 1.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: DesignSystem.space4),
+                  Container(
+                    padding: const EdgeInsets.all(DesignSystem.space4),
+                    decoration: BoxDecoration(
+                      color: dp.insetSurface,
+                      borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
+                      border: Border.all(color: dp.panelBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.pricingHaveRedemptionCode,
+                          style: TextStyle(
+                            fontSize: DesignSystem.textSm,
+                            fontWeight: DesignSystem.weightSemibold,
+                            color: dp.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: DesignSystem.space2),
+                        BovaTextField(
+                          controller: codeController,
+                          label: l10n.pricingRedemptionCode,
+                          hint: 'BOVA-XXXX-XXXX-XXXX',
+                          prefixIcon: Icons.confirmation_number_outlined,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            child: Text(
-              codeController.text.trim().isNotEmpty
-                  ? l10n.pricingRedeem
-                  : l10n.pricingGoPay,
-            ),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, null),
+              child: Text(
+                l10n.cancel,
+                style: TextStyle(color: dp.textSecondary),
+              ),
+            ),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: codeController,
+              builder: (context, value, _) {
+                final hasCode = value.text.trim().isNotEmpty;
+                return FilledButton(
+                  onPressed: () {
+                    final code = codeController.text.trim();
+                    Navigator.pop(
+                      dialogContext,
+                      code.isNotEmpty ? 'redeem:$code' : 'pay',
+                    );
+                  },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: dp.roseAccent,
+                    foregroundColor: dp.onRoseAccent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(DesignSystem.radiusMd),
+                    ),
+                  ),
+                  child: Text(
+                    hasCode ? l10n.pricingRedeem : l10n.pricingGoPay,
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+      },
     );
 
     codeController.dispose();
@@ -972,56 +1063,50 @@ class _PricingPageState extends State<PricingPage> {
         if (!mounted) return;
         await showDialog<void>(
           context: context,
-          builder: (dialogContext) => AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-            ),
-            title: Text(
-              l10n.pricingRedeemSuccess,
-              style: const TextStyle(
-                color: DesignSystem.neutral900,
-                fontWeight: DesignSystem.weightSemibold,
+          builder: (dialogContext) {
+            final dp = _PricingPalette.of(dialogContext);
+            return AlertDialog(
+              backgroundColor: dp.panel,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+                side: BorderSide(color: dp.panelBorder),
               ),
-            ),
-            content: Text(
-              result['message'] ?? l10n.pricingAccountUpdated,
-              style: const TextStyle(
-                color: DesignSystem.neutral600,
-                height: 1.5,
-              ),
-            ),
-            actions: [
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _pricingAccent,
-                  foregroundColor: Colors.white,
+              title: Text(
+                l10n.pricingRedeemSuccess,
+                style: TextStyle(
+                  color: dp.textPrimary,
+                  fontWeight: DesignSystem.weightSemibold,
                 ),
-                child: Text(l10n.pricingOk),
               ),
-            ],
-          ),
+              content: Text(
+                result['message'] ?? l10n.pricingAccountUpdated,
+                style: TextStyle(
+                  color: dp.textSecondary,
+                  height: 1.5,
+                ),
+              ),
+              actions: [
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: dp.roseAccent,
+                    foregroundColor: dp.onRoseAccent,
+                  ),
+                  child: Text(l10n.pricingOk),
+                ),
+              ],
+            );
+          },
         );
         if (mounted) Navigator.pop(context);
       } else {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? l10n.pricingRedeemFailed),
-            backgroundColor: DesignSystem.error,
-          ),
-        );
+        _showErrorSnackBar(result['message'] ?? l10n.pricingRedeemFailed);
       }
     } catch (error) {
       _dismissBlockingLoading();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.pricingRedeemError(error.toString())),
-          backgroundColor: DesignSystem.error,
-        ),
-      );
+      _showErrorSnackBar(l10n.pricingRedeemError(error.toString()));
     }
   }
 
@@ -1029,14 +1114,10 @@ class _PricingPageState extends State<PricingPage> {
     final l10n = S.of(context);
     final billingPlan = BillingPlan.tryParse(planId);
     debugPrint(
-        '[BillingUI] _startPaymentFlow start: planId=$planId parsedPlan=${billingPlan?.id} apiBaseUrl=${EnvConfig.apiBaseUrl}');
+      '[BillingUI] _startPaymentFlow start: planId=$planId parsedPlan=${billingPlan?.id} apiBaseUrl=${EnvConfig.apiBaseUrl}',
+    );
     if (billingPlan == null || billingPlan == BillingPlan.free) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.pricingRedeemFailed),
-          backgroundColor: DesignSystem.error,
-        ),
-      );
+      _showErrorSnackBar(l10n.pricingRedeemFailed);
       return;
     }
 
@@ -1046,20 +1127,23 @@ class _PricingPageState extends State<PricingPage> {
     final supabase = Supabase.instance.client;
     final accessToken = supabase.auth.currentSession?.accessToken;
     debugPrint(
-        '[BillingUI] session state before createOrder: hasSession=${supabase.auth.currentSession != null} userId=${supabase.auth.currentUser?.id} authState=${authProvider.state.name} accessToken=$accessToken');
+      '[BillingUI] session state before createOrder: hasSession=${supabase.auth.currentSession != null} userId=${supabase.auth.currentUser?.id} authState=${authProvider.state.name} accessToken=$accessToken',
+    );
 
     _showBlockingLoading();
 
     try {
       final order = await billingProvider.createOrder(plan: billingPlan);
       debugPrint(
-          '[BillingUI] createOrder success: orderId=${order.id} paymentUrlHost=${Uri.tryParse(order.paymentUrl)?.host} qrCodeUrlHost=${Uri.tryParse(order.qrCodeUrl ?? '')?.host}');
+        '[BillingUI] createOrder success: orderId=${order.id} paymentUrlHost=${Uri.tryParse(order.paymentUrl)?.host} qrCodeUrlHost=${Uri.tryParse(order.qrCodeUrl ?? '')?.host}',
+      );
 
       _dismissBlockingLoading();
 
       final paymentSheetCompleted = await _showPaymentCheckoutDialog(order);
       debugPrint(
-          '[BillingUI] payment checkout dialog completed: completed=$paymentSheetCompleted orderId=${order.id}');
+        '[BillingUI] payment checkout dialog completed: completed=$paymentSheetCompleted orderId=${order.id}',
+      );
       if (!paymentSheetCompleted) {
         billingProvider.clearState();
         debugPrint('[BillingUI] payment checkout dialog cancelled by user');
@@ -1071,7 +1155,8 @@ class _PricingPageState extends State<PricingPage> {
 
       final status = await billingProvider.waitForPayment(orderId: order.id);
       debugPrint(
-          '[BillingUI] waitForPayment completed: orderId=${order.id} state=${status.state.name} isPaid=${status.isPaid} message=${status.message}');
+        '[BillingUI] waitForPayment completed: orderId=${order.id} state=${status.state.name} isPaid=${status.isPaid} message=${status.message}',
+      );
 
       _dismissBlockingLoading();
 
@@ -1138,7 +1223,8 @@ class _PricingPageState extends State<PricingPage> {
 
       billingProvider.clearState();
       debugPrint(
-          '[BillingUI] payment flow finished with non-paid state, provider state cleared');
+        '[BillingUI] payment flow finished with non-paid state, provider state cleared',
+      );
     } catch (error) {
       _dismissBlockingLoading();
       billingProvider.clearState();
@@ -1165,36 +1251,43 @@ class _PricingPageState extends State<PricingPage> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-          ),
-          content: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(color: _pricingAccent),
-              ),
-              const SizedBox(width: DesignSystem.space4),
-              Flexible(
-                child: Text(
-                  message ?? l10n.pricingProcessing,
-                  style: const TextStyle(
-                    fontSize: DesignSystem.textSm,
-                    color: DesignSystem.neutral700,
-                    height: 1.5,
+      builder: (dialogContext) {
+        final dp = _PricingPalette.of(dialogContext);
+        return PopScope(
+          canPop: false,
+          child: AlertDialog(
+            backgroundColor: dp.panel,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+              side: BorderSide(color: dp.panelBorder),
+            ),
+            content: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: dp.roseAccent,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: DesignSystem.space4),
+                Flexible(
+                  child: Text(
+                    message ?? l10n.pricingProcessing,
+                    style: TextStyle(
+                      fontSize: DesignSystem.textSm,
+                      color: dp.textPrimary,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1216,49 +1309,53 @@ class _PricingPageState extends State<PricingPage> {
     final l10n = S.of(context);
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: DesignSystem.neutral900,
-            fontWeight: DesignSystem.weightSemibold,
+      builder: (dialogContext) {
+        final dp = _PricingPalette.of(dialogContext);
+        return AlertDialog(
+          backgroundColor: dp.panel,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+            side: BorderSide(color: dp.panelBorder),
           ),
-        ),
-        content: Text(
-          message,
-          style: const TextStyle(
-            color: DesignSystem.neutral600,
-            height: 1.5,
+          title: Text(
+            title,
+            style: TextStyle(
+              color: dp.textPrimary,
+              fontWeight: DesignSystem.weightSemibold,
+            ),
           ),
-        ),
-        actions: [
-          if (onConfirm != null)
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(
-                l10n.pricingClose,
-                style: const TextStyle(color: DesignSystem.neutral600),
+          content: Text(
+            message,
+            style: TextStyle(
+              color: dp.textSecondary,
+              height: 1.5,
+            ),
+          ),
+          actions: [
+            if (onConfirm != null)
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  l10n.pricingClose,
+                  style: TextStyle(color: dp.textSecondary),
+                ),
               ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                if (onConfirm != null) {
+                  await onConfirm();
+                }
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: dp.roseAccent,
+                foregroundColor: dp.onRoseAccent,
+              ),
+              child: Text(confirmText),
             ),
-          FilledButton(
-            onPressed: () async {
-              Navigator.pop(dialogContext);
-              if (onConfirm != null) {
-                await onConfirm();
-              }
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: _pricingAccent,
-              foregroundColor: Colors.white,
-            ),
-            child: Text(confirmText),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -1273,36 +1370,44 @@ class _PricingPageState extends State<PricingPage> {
     final l10n = S.of(context);
     final paymentUrl = order.paymentUrl.trim();
     debugPrint(
-        '[BillingUI] _showPaymentCheckoutDialog: orderId=${order.id} paymentUrl=$paymentUrl');
+      '[BillingUI] _showPaymentCheckoutDialog: orderId=${order.id} paymentUrl=$paymentUrl',
+    );
 
     final initialUri = Uri.tryParse(paymentUrl);
     if (initialUri == null ||
         !(initialUri.scheme == 'http' || initialUri.scheme == 'https')) {
       debugPrint(
-          '[BillingUI] _showPaymentCheckoutDialog invalid payment url: $paymentUrl');
+        '[BillingUI] _showPaymentCheckoutDialog invalid payment url: $paymentUrl',
+      );
       return await showDialog<bool>(
             context: context,
             barrierDismissible: false,
-            builder: (dialogContext) => AlertDialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
-              ),
-              title: Text(l10n.pricingCheckoutUnavailableTitle),
-              content: SelectableText(
-                paymentUrl.isEmpty
-                    ? l10n.pricingCheckoutUnavailableMessage
-                    : paymentUrl,
-                style: const TextStyle(
-                    color: DesignSystem.neutral600, height: 1.5),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: Text(l10n.cancel),
+            builder: (dialogContext) {
+              final dp = _PricingPalette.of(dialogContext);
+              return AlertDialog(
+                backgroundColor: dp.panel,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+                  side: BorderSide(color: dp.panelBorder),
                 ),
-              ],
-            ),
+                title: Text(
+                  l10n.pricingCheckoutUnavailableTitle,
+                  style: TextStyle(color: dp.textPrimary),
+                ),
+                content: SelectableText(
+                  paymentUrl.isEmpty
+                      ? l10n.pricingCheckoutUnavailableMessage
+                      : paymentUrl,
+                  style: TextStyle(color: dp.textSecondary, height: 1.5),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: Text(l10n.cancel),
+                  ),
+                ],
+              );
+            },
           ) ??
           false;
     }
@@ -1322,11 +1427,11 @@ class _PricingPageState extends State<PricingPage> {
                 final isHttp = uri != null &&
                     (uri.scheme == 'http' || uri.scheme == 'https');
                 debugPrint(
-                    '[BillingUI] payment webview navigate: ${request.url} isMainFrame=${request.isMainFrame}');
+                  '[BillingUI] payment webview navigate: ${request.url} isMainFrame=${request.isMainFrame}',
+                );
                 if (isHttp) {
                   return NavigationDecision.navigate;
                 }
-                // 允许微信支付、支付宝、云闪付等自定义协议拉起外部原生支付 App
                 if (uri != null &&
                     const {
                       'weixin',
@@ -1343,13 +1448,16 @@ class _PricingPageState extends State<PricingPage> {
               },
               onWebResourceError: (error) {
                 debugPrint(
-                    '[BillingUI] payment webview error: code=${error.errorCode} type=${error.errorType} desc=${error.description}');
+                  '[BillingUI] payment webview error: code=${error.errorCode} type=${error.errorType} desc=${error.description}',
+                );
               },
             ),
           )
           ..loadRequest(initialUri);
       } catch (e) {
-        debugPrint('[BillingUI] WebViewController unavailable, fallback to external browser: $e');
+        debugPrint(
+          '[BillingUI] WebViewController unavailable, fallback to external browser: $e',
+        );
         controller = null;
       }
     }
@@ -1362,42 +1470,44 @@ class _PricingPageState extends State<PricingPage> {
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) {
-            final screenSize = MediaQuery.of(dialogContext).size;
+            final dp = _PricingPalette.of(dialogContext);
+            final screenSize = MediaQuery.sizeOf(dialogContext);
             final dialogWidth =
                 screenSize.width >= 980 ? 860.0 : screenSize.width - 48;
             final dialogHeight =
                 screenSize.height >= 900 ? 760.0 : screenSize.height - 96;
 
             return AlertDialog(
-              backgroundColor: Colors.white,
+              backgroundColor: dp.panel,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(DesignSystem.radiusXl),
+                side: BorderSide(color: dp.panelBorder),
               ),
               titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
               contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-              actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              actionsPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               title: Row(
                 children: [
                   Container(
-                    width: 42,
-                    height: 42,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: _pricingAccentSoft,
+                      color: dp.roseSoft,
                       borderRadius:
                           BorderRadius.circular(DesignSystem.radiusLg),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.account_balance_wallet_rounded,
-                      color: _pricingAccent,
-                      size: 22,
+                      color: dp.roseAccent,
+                      size: 20,
                     ),
                   ),
                   const SizedBox(width: DesignSystem.space3),
                   Expanded(
                     child: Text(
                       l10n.pricingCheckoutTitle,
-                      style: const TextStyle(
-                        color: DesignSystem.neutral900,
+                      style: TextStyle(
+                        color: dp.textPrimary,
                         fontWeight: DesignSystem.weightSemibold,
                       ),
                     ),
@@ -1412,8 +1522,8 @@ class _PricingPageState extends State<PricingPage> {
                   children: [
                     Text(
                       l10n.pricingCheckoutInstruction,
-                      style: const TextStyle(
-                        color: DesignSystem.neutral600,
+                      style: TextStyle(
+                        color: dp.textSecondary,
                         height: 1.5,
                       ),
                     ),
@@ -1426,7 +1536,7 @@ class _PricingPageState extends State<PricingPage> {
                             color: Colors.white,
                             borderRadius:
                                 BorderRadius.circular(DesignSystem.radiusLg),
-                            border: Border.all(color: _pricingPanelBorder),
+                            border: Border.all(color: dp.panelBorder),
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: WebViewWidget(controller: controller),
@@ -1438,25 +1548,25 @@ class _PricingPageState extends State<PricingPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(DesignSystem.space5),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
+                            color: dp.insetSurface,
                             borderRadius:
                                 BorderRadius.circular(DesignSystem.radiusLg),
-                            border: Border.all(color: _pricingPanelBorder),
+                            border: Border.all(color: dp.panelBorder),
                           ),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.open_in_browser_rounded,
                                 size: 44,
-                                color: _pricingAccent,
+                                color: dp.roseAccent,
                               ),
                               const SizedBox(height: DesignSystem.space3),
-                              const Text(
+                              Text(
                                 '已在系统浏览器中打开收银台页面，请完成支付后点击下方「我已完成支付」。',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: DesignSystem.neutral700,
+                                  color: dp.textPrimary,
                                   fontSize: DesignSystem.textSm,
                                   height: 1.5,
                                 ),
@@ -1481,10 +1591,10 @@ class _PricingPageState extends State<PricingPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(DesignSystem.space4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: dp.insetSurface,
                         borderRadius:
                             BorderRadius.circular(DesignSystem.radiusLg),
-                        border: Border.all(color: _pricingPanelBorder),
+                        border: Border.all(color: dp.panelBorder),
                       ),
                       child: Wrap(
                         spacing: DesignSystem.space5,
@@ -1492,16 +1602,23 @@ class _PricingPageState extends State<PricingPage> {
                         children: [
                           Text(
                             l10n.pricingOrderId(order.id),
-                            style: const TextStyle(
-                              color: DesignSystem.neutral700,
+                            style: TextStyle(
+                              color: dp.textPrimary,
                               fontWeight: DesignSystem.weightMedium,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                           Text(
                             l10n.pricingAmountValue(
-                                order.amountCny.toStringAsFixed(2)),
-                            style: const TextStyle(
-                              color: DesignSystem.neutral600,
+                              order.amountCny.toStringAsFixed(2),
+                            ),
+                            style: TextStyle(
+                              color: dp.textSecondary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                           if (order.expiresAt != null)
@@ -1509,8 +1626,11 @@ class _PricingPageState extends State<PricingPage> {
                               l10n.pricingExpiresAtValue(
                                 order.expiresAt!.toLocal().toString(),
                               ),
-                              style: const TextStyle(
-                                color: DesignSystem.neutral600,
+                              style: TextStyle(
+                                color: dp.textSecondary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                         ],
@@ -1535,14 +1655,14 @@ class _PricingPageState extends State<PricingPage> {
                   onPressed: () => Navigator.pop(dialogContext, false),
                   child: Text(
                     l10n.cancel,
-                    style: const TextStyle(color: DesignSystem.neutral600),
+                    style: TextStyle(color: dp.textSecondary),
                   ),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(dialogContext, true),
                   style: FilledButton.styleFrom(
-                    backgroundColor: _pricingAccent,
-                    foregroundColor: Colors.white,
+                    backgroundColor: dp.roseAccent,
+                    foregroundColor: dp.onRoseAccent,
                   ),
                   child: Text(l10n.pricingPaymentCompleted),
                 ),
@@ -1590,8 +1710,11 @@ class _PricingPageState extends State<PricingPage> {
   }
 
   String _formatLimit(int? value, S l10n) {
-    if (value == null || value <= 0) {
+    if (value == null || value == 0) {
       return '—';
+    }
+    if (value < 0) {
+      return l10n.pricingUnlimited;
     }
     return '$value';
   }
@@ -1615,42 +1738,614 @@ class _PricingPageState extends State<PricingPage> {
   }
 }
 
+// ─── Theme-aware pricing palette ────────────────────────────────────
+
+class _PricingPalette {
+  const _PricingPalette({
+    required this.isDark,
+    required this.canvas,
+    required this.panel,
+    required this.insetSurface,
+    required this.panelBorder,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.textTertiary,
+    required this.roseAccent,
+    required this.onRoseAccent,
+    required this.roseSoft,
+    required this.goldAccent,
+    required this.onGoldAccent,
+    required this.goldSoft,
+    required this.neutralSoft,
+    required this.success,
+  });
+
+  final bool isDark;
+  final Color canvas;
+  final Color panel;
+  final Color insetSurface;
+  final Color panelBorder;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color textTertiary;
+  final Color roseAccent;
+  final Color onRoseAccent;
+  final Color roseSoft;
+  final Color goldAccent;
+  final Color onGoldAccent;
+  final Color goldSoft;
+  final Color neutralSoft;
+  final Color success;
+
+  factory _PricingPalette.of(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final panel = theme.cardTheme.color ?? scheme.surfaceContainerHighest;
+
+    final cardShape = theme.cardTheme.shape;
+    final themeSide = cardShape is RoundedRectangleBorder &&
+            cardShape.side != BorderSide.none
+        ? cardShape.side
+        : null;
+
+    final panelBorder = themeSide?.color ??
+        scheme.outlineVariant.withValues(alpha: isDark ? 0.7 : 0.55);
+
+    final insetSurface = isDark
+        ? Color.alphaBlend(Colors.white.withValues(alpha: 0.04), panel)
+        : Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.03), panel);
+
+    final goldAccent =
+        isDark ? DesignSystem.accent400 : DesignSystem.accent700;
+
+    return _PricingPalette(
+      isDark: isDark,
+      canvas: scheme.surface,
+      panel: panel,
+      insetSurface: insetSurface,
+      panelBorder: panelBorder,
+      textPrimary: scheme.onSurface,
+      textSecondary: scheme.onSurfaceVariant,
+      textTertiary: scheme.onSurface.withValues(alpha: 0.48),
+      roseAccent: scheme.primary,
+      onRoseAccent: scheme.onPrimary,
+      roseSoft: scheme.primary.withValues(alpha: isDark ? 0.16 : 0.11),
+      goldAccent: goldAccent,
+      onGoldAccent: isDark ? const Color(0xFF14110B) : Colors.white,
+      goldSoft: DesignSystem.accent500.withValues(alpha: isDark ? 0.16 : 0.13),
+      neutralSoft: scheme.onSurface.withValues(alpha: isDark ? 0.08 : 0.06),
+      success: isDark ? const Color(0xFF34D399) : DesignSystem.success,
+    );
+  }
+}
+
+// ─── Interactive plan selector pill ─────────────────────────────────
+
+class _PlanSelectorPill extends StatefulWidget {
+  const _PlanSelectorPill({
+    required this.label,
+    required this.price,
+    required this.isSelected,
+    required this.accent,
+    required this.onAccent,
+    required this.palette,
+    required this.duration,
+    required this.onTap,
+  });
+
+  final String label;
+  final String price;
+  final bool isSelected;
+  final Color accent;
+  final Color onAccent;
+  final _PricingPalette palette;
+  final Duration duration;
+  final VoidCallback onTap;
+
+  @override
+  State<_PlanSelectorPill> createState() => _PlanSelectorPillState();
+}
+
+class _PlanSelectorPillState extends State<_PlanSelectorPill> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    return Semantics(
+      button: true,
+      selected: widget.isSelected,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: widget.duration,
+            curve: DesignSystem.easeOutQuart,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: widget.isSelected
+                  ? widget.accent
+                  : (_hovered ? p.insetSurface : Colors.transparent),
+              borderRadius: BorderRadius.circular(DesignSystem.radiusFull),
+              border: Border.all(
+                color: _focused ? widget.accent : Colors.transparent,
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.label,
+                  style: TextStyle(
+                    fontSize: DesignSystem.textSm,
+                    fontWeight: widget.isSelected
+                        ? DesignSystem.weightSemibold
+                        : DesignSystem.weightMedium,
+                    color: widget.isSelected
+                        ? widget.onAccent
+                        : p.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  widget.price,
+                  style: TextStyle(
+                    fontSize: DesignSystem.textXs,
+                    fontWeight: DesignSystem.weightSemibold,
+                    color: widget.isSelected
+                        ? widget.onAccent.withValues(alpha: 0.88)
+                        : p.textTertiary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Interactive tier comparison card ───────────────────────────────
+
+class _PricingTierCard extends StatefulWidget {
+  const _PricingTierCard({
+    required this.plan,
+    required this.isCurrentPlan,
+    required this.isSelected,
+    required this.l10n,
+    required this.palette,
+    required this.stretchHeight,
+    required this.onSelect,
+    required this.onPurchase,
+  });
+
+  final _PlanSpec plan;
+  final bool isCurrentPlan;
+  final bool isSelected;
+  final S l10n;
+  final _PricingPalette palette;
+  final bool stretchHeight;
+  final VoidCallback onSelect;
+  final VoidCallback onPurchase;
+
+  @override
+  State<_PricingTierCard> createState() => _PricingTierCardState();
+}
+
+class _PricingTierCardState extends State<_PricingTierCard> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = widget.plan;
+    final p = widget.palette;
+    final duration = DesignSystem.motion(context);
+    final buttonEnabled = !widget.isCurrentPlan && plan.id != 'free';
+    final effectiveAccent = plan.id == 'free' ? p.roseAccent : plan.accent;
+
+    final cardTint = plan.isFeatured
+        ? Color.alphaBlend(
+            p.roseAccent.withValues(alpha: p.isDark ? 0.08 : 0.035),
+            p.panel,
+          )
+        : plan.isGold
+            ? Color.alphaBlend(
+                p.goldAccent.withValues(alpha: p.isDark ? 0.08 : 0.045),
+                p.panel,
+              )
+            : p.panel;
+
+    final borderColor = _focused || widget.isSelected
+        ? effectiveAccent.withValues(alpha: p.isDark ? 0.85 : 0.75)
+        : _hovered
+            ? effectiveAccent.withValues(alpha: p.isDark ? 0.45 : 0.38)
+            : plan.isFeatured
+                ? p.roseAccent.withValues(alpha: p.isDark ? 0.32 : 0.28)
+                : plan.isGold
+                    ? p.goldAccent.withValues(alpha: p.isDark ? 0.28 : 0.25)
+                    : p.panelBorder;
+
+    final borderWidth = _focused || widget.isSelected ? 1.5 : 1.0;
+
+    final shadows = <BoxShadow>[
+      if (widget.isSelected)
+        BoxShadow(
+          color: effectiveAccent.withValues(alpha: p.isDark ? 0.18 : 0.12),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
+        )
+      else if (!p.isDark)
+        ...DesignSystem.shadowSm,
+    ];
+
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowHoverHighlight: (v) => setState(() => _hovered = v),
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onSelect();
+            return null;
+          },
+        ),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: widget.onSelect,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: DesignSystem.easeOutQuart,
+          padding: const EdgeInsets.all(DesignSystem.space5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(DesignSystem.radius2xl),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [cardTint, p.panel],
+            ),
+            border: Border.all(color: borderColor, width: borderWidth),
+            boxShadow: shadows.isEmpty ? null : shadows,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: plan.accentSoft,
+                      borderRadius:
+                          BorderRadius.circular(DesignSystem.radiusLg),
+                      border: Border.all(
+                        color: plan.accent.withValues(
+                          alpha: p.isDark ? 0.25 : 0.15,
+                        ),
+                      ),
+                    ),
+                    child: Icon(plan.icon, size: 21, color: plan.accent),
+                  ),
+                  const SizedBox(width: DesignSystem.space3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: DesignSystem.space2,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              plan.title,
+                              style: TextStyle(
+                                fontSize: DesignSystem.textLg,
+                                fontWeight: DesignSystem.weightSemibold,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            if (plan.isFeatured)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: p.roseAccent,
+                                  borderRadius: BorderRadius.circular(
+                                    DesignSystem.radiusFull,
+                                  ),
+                                ),
+                                child: Text(
+                                  widget.l10n.pricingRecommended,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: DesignSystem.weightSemibold,
+                                    color: p.onRoseAccent,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: DesignSystem.space2,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: plan.accentSoft,
+                            borderRadius: BorderRadius.circular(
+                              DesignSystem.radiusFull,
+                            ),
+                          ),
+                          child: Text(
+                            plan.badge,
+                            style: TextStyle(
+                              fontSize: DesignSystem.textXs,
+                              fontWeight: DesignSystem.weightSemibold,
+                              color: plan.accent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: DesignSystem.space5),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    plan.price,
+                    style: TextStyle(
+                      fontFamily: DesignSystem.displayFontFamily,
+                      fontSize: 38,
+                      fontWeight: DesignSystem.weightBold,
+                      color: plan.id == 'free' ? p.textPrimary : plan.accent,
+                      letterSpacing: -0.8,
+                      height: 1.0,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(width: DesignSystem.space2),
+                  Flexible(
+                    child: Text(
+                      plan.period,
+                      style: TextStyle(
+                        fontSize: DesignSystem.textSm,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: DesignSystem.space3),
+              Text(
+                plan.description,
+                style: TextStyle(
+                  fontSize: DesignSystem.textSm,
+                  color: p.textSecondary,
+                  height: 1.55,
+                ),
+              ),
+              const SizedBox(height: DesignSystem.space4),
+              Divider(height: 1, color: p.panelBorder.withValues(alpha: 0.7)),
+              const SizedBox(height: DesignSystem.space4),
+              ...plan.features.map(
+                (feature) => Padding(
+                  padding: const EdgeInsets.only(bottom: DesignSystem.space3),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        margin: const EdgeInsets.only(top: 1),
+                        decoration: BoxDecoration(
+                          color: plan.accentSoft,
+                          borderRadius:
+                              BorderRadius.circular(DesignSystem.radiusFull),
+                        ),
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 13,
+                          color: plan.accent,
+                        ),
+                      ),
+                      const SizedBox(width: DesignSystem.space3),
+                      Expanded(
+                        child: Text(
+                          feature,
+                          style: TextStyle(
+                            fontSize: DesignSystem.textSm,
+                            color: p.textPrimary.withValues(alpha: 0.9),
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (widget.stretchHeight) const Spacer(),
+              const SizedBox(height: DesignSystem.space3),
+              if (plan.isGold && buttonEnabled)
+                _GoldActionButton(
+                  text: plan.cta,
+                  icon: plan.icon,
+                  background: p.goldAccent,
+                  foreground: p.onGoldAccent,
+                  onPressed: widget.onPurchase,
+                )
+              else
+                BovaButton(
+                  text: widget.isCurrentPlan
+                      ? widget.l10n.pricingCurrentPlan
+                      : plan.cta,
+                  icon: widget.isCurrentPlan ? Icons.check_rounded : plan.icon,
+                  onPressed: buttonEnabled ? widget.onPurchase : null,
+                  style: plan.isFeatured
+                      ? BovaButtonStyle.primary
+                      : BovaButtonStyle.secondary,
+                  isFullWidth: true,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GoldActionButton extends StatefulWidget {
+  const _GoldActionButton({
+    required this.text,
+    required this.icon,
+    required this.background,
+    required this.foreground,
+    required this.onPressed,
+  });
+
+  final String text;
+  final IconData icon;
+  final Color background;
+  final Color foreground;
+  final VoidCallback onPressed;
+
+  @override
+  State<_GoldActionButton> createState() => _GoldActionButtonState();
+}
+
+class _GoldActionButtonState extends State<_GoldActionButton> {
+  final _states = WidgetStatesController();
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Set<WidgetState>>(
+      valueListenable: _states,
+      builder: (context, states, child) => AnimatedScale(
+        duration: DesignSystem.motion(context),
+        curve: DesignSystem.easeOutQuart,
+        scale: states.contains(WidgetState.pressed) ? 0.975 : 1.0,
+        child: child,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          statesController: _states,
+          onPressed: widget.onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: widget.background,
+            foregroundColor: widget.foreground,
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            textStyle: DesignSystem.buttonText(FontWeight.w600)
+                .copyWith(fontSize: 15),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(widget.icon, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  widget.text,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HeroStat extends StatelessWidget {
-  const _HeroStat({required this.label, required this.value});
+  const _HeroStat({
+    required this.label,
+    required this.value,
+    required this.palette,
+  });
 
   final String label;
   final String value;
+  final _PricingPalette palette;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(minWidth: 150),
+      constraints: const BoxConstraints(minWidth: 144),
       padding: const EdgeInsets.symmetric(
         horizontal: DesignSystem.space3,
         vertical: DesignSystem.space3,
       ),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
+        color: palette.isDark
+            ? Colors.white.withValues(alpha: 0.05)
+            : palette.panel.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-        border: Border.all(color: _pricingPanelBorder),
+        border: Border.all(color: palette.panelBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: DesignSystem.textXs,
-              color: DesignSystem.neutral500,
+              color: palette.textTertiary,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: DesignSystem.textSm,
               fontWeight: DesignSystem.weightSemibold,
-              color: DesignSystem.neutral900,
+              color: palette.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -1659,11 +2354,60 @@ class _HeroStat extends StatelessWidget {
   }
 }
 
+class _ComparisonValue {
+  const _ComparisonValue._({
+    required this.label,
+    required this.isBoolean,
+    required this.supported,
+    required this.highlight,
+    this.accent,
+  });
+
+  factory _ComparisonValue.text(
+    String label, {
+    bool highlight = false,
+    Color? accent,
+  }) =>
+      _ComparisonValue._(
+        label: label,
+        isBoolean: false,
+        supported: false,
+        highlight: highlight,
+        accent: accent,
+      );
+
+  factory _ComparisonValue.support(
+    bool supported,
+    String label, {
+    Color? accent,
+  }) =>
+      _ComparisonValue._(
+        label: label,
+        isBoolean: true,
+        supported: supported,
+        highlight: false,
+        accent: accent,
+      );
+
+  final String label;
+  final bool isBoolean;
+  final bool supported;
+  final bool highlight;
+  final Color? accent;
+}
+
 class _ComparisonCell extends StatelessWidget {
-  const _ComparisonCell({required this.text, this.emphasized = false});
+  const _ComparisonCell({
+    required this.text,
+    required this.palette,
+    this.emphasized = false,
+    this.accent,
+  });
 
   final String text;
+  final _PricingPalette palette;
   final bool emphasized;
+  final Color? accent;
 
   @override
   Widget build(BuildContext context) {
@@ -1678,8 +2422,8 @@ class _ComparisonCell extends StatelessWidget {
             fontWeight: emphasized
                 ? DesignSystem.weightSemibold
                 : DesignSystem.weightMedium,
-            color:
-                emphasized ? DesignSystem.neutral900 : DesignSystem.neutral600,
+            color: accent ??
+                (emphasized ? palette.textPrimary : palette.textSecondary),
           ),
         ),
       ),
@@ -1687,90 +2431,44 @@ class _ComparisonCell extends StatelessWidget {
   }
 }
 
-class _FaqHeader extends StatelessWidget {
-  const _FaqHeader({required this.l10n});
-
-  final S l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: _pricingAccentSoft,
-            borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-          ),
-          child: const Icon(
-            Icons.chat_bubble_outline_rounded,
-            color: _pricingAccent,
-            size: 20,
-          ),
-        ),
-        const SizedBox(width: DesignSystem.space3),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.pricingFaq,
-                style: const TextStyle(
-                  fontSize: DesignSystem.textBase,
-                  fontWeight: DesignSystem.weightSemibold,
-                  color: DesignSystem.neutral900,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                l10n.pricingFaqDesc,
-                style: const TextStyle(
-                  fontSize: DesignSystem.textSm,
-                  color: DesignSystem.neutral600,
-                  height: 1.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _FaqItem extends StatelessWidget {
-  const _FaqItem({required this.question, required this.answer});
+  const _FaqItem({
+    required this.question,
+    required this.answer,
+    required this.palette,
+  });
 
   final String question;
   final String answer;
+  final _PricingPalette palette;
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(DesignSystem.space4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: palette.insetSurface,
         borderRadius: BorderRadius.circular(DesignSystem.radiusLg),
-        border: Border.all(color: _pricingPanelBorder),
+        border: Border.all(color: palette.panelBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             question,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: DesignSystem.textSm,
               fontWeight: DesignSystem.weightSemibold,
-              color: DesignSystem.neutral900,
+              color: palette.textPrimary,
             ),
           ),
           const SizedBox(height: DesignSystem.space2),
           Text(
             answer,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: DesignSystem.textSm,
-              color: DesignSystem.neutral600,
+              color: palette.textSecondary,
               height: 1.6,
             ),
           ),
@@ -1790,10 +2488,12 @@ class _PlanSpec {
     required this.icon,
     required this.accent,
     required this.accentSoft,
+    required this.onAccent,
     required this.description,
     required this.cta,
     required this.features,
     this.isFeatured = false,
+    this.isGold = false,
     this.priceValue,
     this.maxServers,
     this.maxDevices,
@@ -1811,10 +2511,12 @@ class _PlanSpec {
   final IconData icon;
   final Color accent;
   final Color accentSoft;
+  final Color onAccent;
   final String description;
   final String cta;
   final List<String> features;
   final bool isFeatured;
+  final bool isGold;
   final double? priceValue;
   final int? maxServers;
   final int? maxDevices;
